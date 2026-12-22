@@ -372,3 +372,38 @@ body {
 #art-grid button[aria-pressed=true], #art-grid button:hover { border-color: var(--primary); background: #e6f4ea; }
 
 .category-art > .dish-art { width: 90%; height: 90%; background-image: url('./dishes.png'); background-size: 500% auto; }
+
+/* 家庭看板、菜品图库和批量操作 */
+.xm-panel { margin: 10px 0; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+.xm-panel summary { cursor:pointer; padding: 5px 0; font-size:14px; font-weight:600; }
+.xm-panel details { padding:6px 0; border-top:1px solid var(--line); font-size:13px; line-height:1.7; }
+.xm-panel input, .xm-panel select { width:100%; padding:10px; border:1px solid var(--line); background:var(--bg); border-radius:10px; color:var(--text); margin:6px 0; font-size:16px; }
+#dish-choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); max-height:38vh; overflow:auto; overscroll-behavior:contain; gap:5px; }
+#dish-choices button { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; cursor:pointer; background:var(--card); color:var(--text); font-size:12px; border:1px solid var(--line); padding:6px 0; border-radius:10px; }
+#dish-choices button:hover { border-color:var(--primary); }
+#home-plan h2 { display:flex; justify-content:space-between; align-items:center; }
+#home-plan .link-btn { width:auto; margin:0; }
+.xm-pick { display:flex; width:100%; align-items:center; gap:12px; padding:8px 0; border:none; border-bottom:1px solid var(--line); background:transparent; color:var(--text); cursor:pointer; text-align:left; font-size:15px; overflow-wrap:anywhere; }
+.xm-pick small { display:block; color:var(--muted); margin-top:4px; line-height:1.45; }
+.xm-chips { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+.xm-chips button { cursor:pointer; padding:8px 12px; border:none; }
+#meal-stock label { display:flex; align-items:center; gap:8px; }
+#meal-stock label input, .batch-check { width:18px; height:18px; flex-shrink:0; accent-color:var(--primary); }
+.batch-check { display:none; }
+#batch-tools[open] ~ #items-list .batch-check { display:block; }
+#batch-tools[open] ~ #items-list .card-acts { display:none; }
+#undo-delete { position:fixed; bottom:98px; left:50%; transform:translateX(-50%); border:0; border-radius:20px; padding:12px 22px; background:var(--primary); color:white; z-index:9999; cursor:pointer; white-space:nowrap; }
+#original-title { overflow-wrap:anywhere; }
+#backup-hint[hidden], #original-title[hidden] { display:none; }
+#week { margin-bottom:22px; }
+@media(max-width:380px){ .grid2{ gap:6px; } .xm-panel { padding:9px; } .card-body { min-width:0; overflow-wrap:anywhere; } }
+
+#home-plan .link-btn, #backup-hint, #batch-update, #batch-all, #read-screenshot, #custom-save, #original-title, #alias-save { color:var(--primary); }
+#home-plan .link-btn, #batch-tools button, #read-screenshot { min-height:36px; }
+.card-acts { display:grid; grid-template-columns:repeat(2,34px); align-content:center; }
+#home-plan .card-block { border-radius:18px; }
+#home-plan .xm-pick b { line-height:1.5; }
+#home-plan .xm-pick:active { opacity:.75; }
+.xm-panel summary::marker { color:var(--primary); }
+#week .chip { padding:6px 10px; }
+@media (max-width: 360px) { .card-acts { grid-template-columns:34px; } }

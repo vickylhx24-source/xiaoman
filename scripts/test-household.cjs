@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+// 测试依赖单独安装，不进入 PWA 部署文件。
+const devRequire = require('node:module').createRequire(path.resolve(__dirname,'../node_modules/devtools/package.json'));
+const { JSDOM } = devRequire('jsdom');
+const { indexedDB } = devRequire('fake-indexeddb');
+const read = name => fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+async function run() {
+  const dom = new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://example.org/xiaoman/'});
+  const w = dom.window;
+  w.indexedDB = indexedDB;
+  w.confirm = () => true;
+  w.HTMLCanvasElement.prototype.getContext = () => new Proxy({},{get:()=>()=>{}});
+  const el = id => w.document.getElementById(id);
+  for (const file of ['knowledge','db','recipes','nutrition','app']) {
+    w.eval(read('js/'+file+'.js').replace(/  \/\/ ---------- 启动 ----------[\s\S]*$/, `
+    window.ui = {dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
+      prepareMeal, saveMeal, weekData, openNutriSheet, onNutriSubmit, loadNutrition, changeBatch, stockPurchase,
+      renderItems, renderNutrition, openRecipeEdit, removeRecords, openRecipeLink, importRecipe, onRecipeEditSubmit};
+    })();`));
+  }
+  const a = w.ui;
+  await a.init();
+  for(const d of a.dishes) {
+    assert(w.Nutri.parseFoods(d.label).length, d.label);
+    assert(fs.existsSync(path.join(__dirname, '..', d.sheet ? 'dish-'+d.sheet+'.png' : 'dishes.png')));
+  }
+  assert.equal(a.state.items.length,0);
+  assert.equal(a.state.nutrition.length,0);
+  assert.equal(a.addDays('2026-03-01',-1),'2026-02-28');
+  for (const view of ['home','items','recipes','nutrition','me','stats','reminders']) a.showView(view);
+  const today = a.todayStr();
+  const r = {id:'dish',name:'番茄豆腐汤',ingredients:['西红柿','豆腐'],steps:[],images:[]};
+  await w.DB.putRecipe(r);
+  const items = ['豆腐','豆腐','番茄'].map((name,i)=>a.makeItem({name,quantity:2,expiryDate:a.addDays(today,i-1)}));
+  for(const item of items) await w.DB.putItem(item);
+  a.state.items = await w.DB.getAllItems(); a.state.recipes = await w.DB.getAllRecipes();
+  assert(a.rankRecipes().find(x=>x.r.id===r.id).reason.includes('食材齐全'));
+  a.showView('home'); a.openRecipe('dish'); el('rd-eat').click();
+  const checks = el('meal-stock').querySelectorAll('[data-use]');
+  assert.equal(checks.length,2);
+  assert.equal(checks[0].checked,false);
+  checks[0].checked = true;
+  await a.onNutriSubmit({preventDefault(){}});
+  assert.equal((await w.DB.getAllItems()).find(i=>i.id===items[1].id).quantity,1);
+  assert.equal((await w.DB.getAllItems()).find(i=>i.id===items[0].id).quantity,2);
+  assert.equal(a.weekData().counts.size,2);
+  assert.equal(a.state.nutrition[0].recipeId,r.id);
+  a.showView('nutrition');
+  assert(el('nutri-kcal').textContent.includes('kcal'));
+  a.openNutriSheet(null);
+  el('alias-input').value='家里的小白'; el('alias-target').value='牛奶';
+  await el('alias-save').onclick();
+  assert.equal(w.Nutri.parseFoods('家里的小白')[0],'牛奶');
+  el('custom-name').value='家电'; el('custom-location').value='客厅';
+  await el('custom-save').onclick();
+  a.showView('items'); el('batch-all').click(); el('batch-category').value='家电';
+  await a.changeBatch(false);
+  assert(a.state.items.every(i=>i.category==='家电'));
+  await a.removeRecords('items',[items[0].id]); await el('undo-delete').onclick();
+  assert.equal(a.state.items.length,3);
+  const shopping={name:'牛奶',qty:2,id:'sh'};
+  await w.DB.putShopping(shopping); a.state.shopping=[shopping];
+  await a.stockPurchase({dataset:{stock:'sh'}});
+  assert.equal(a.state.items.length,4); assert.equal(a.state.shopping.length,0);
+  a.openRecipeLink(); el('r-link').value='现发同款烧烤牛肉大揭秘！减脂也能吃得好 https://xhslink.com/o/abc';
+  await a.importRecipe(false);
+  assert.equal(el('r-name').value,'烧烤牛肉');
+  el('dish-library').open=true; el('dish-library').ontoggle();
+  assert.equal(el('dish-choices').children.length,201);
+  el('dish-choices').querySelector('[data-cover="清蒸鲈鱼"]').click();
+  await a.onRecipeEditSubmit({preventDefault(){}});
+  assert(a.state.recipes.some(r=>r.cover==='清蒸鲈鱼' && r.shareTitle.includes('减脂')));
+  await assert.rejects(w.DB.commit([{store:'items',add:{id:'rollback'}},{store:'items',add:items[1]}]));
+  assert(!(await w.DB.getAllItems()).some(i=>i.id==='rollback'));
+  await a.loadSample();
+  assert(a.state.items.some(it=>it.demo));
+  await a.clearSamples();
+  assert.equal(a.state.items.length,4);
+  const photo = 'data:image/png;base64,c2FtcGxl';
+  a.state.items[0].photo = photo;
+  let file;
+  w.URL.createObjectURL = blob => { file = blob; return 'blob:local'; };
+  w.URL.revokeObjectURL = () => {};
+  w.HTMLAnchorElement.prototype.click = () => {};
+  a.exportData();
+  await w.DB.clearItems();
+  a.state.items = [];
+  w.Nutri.setAliases([]);
+  a.importData({target:{files:[file]}});
+  for(let i=0;i<100 && el('toast').textContent!=='导入完成';i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(el('toast').textContent,'导入完成');
+  assert.equal(a.state.items.length,4);
+  assert(a.state.items.some(it=>it.photo===photo));
+  assert.equal(w.Nutri.parseFoods('家里的小白')[0],'牛奶');
+  assert.equal(w.KB.categoryById('家电').loc,'客厅');
+  a.state.nutrition.push({date:a.addDays(today,-7),foods:['苹果']});
+  assert(!a.weekData().counts.has('苹果'));
+  dom.window.close();
+  console.log('家庭看板、库存与记餐、七日回顾、词典、图库、批量管理、撤销、购物入库和事务回滚通过');
+}
+run().catch(err=>{console.error(err);process.exitCode=1});

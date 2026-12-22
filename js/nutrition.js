@@ -405,6 +405,11 @@
   group('月饼 蛋挞 甜甜圈 蛋黄酥 麻花 蛋卷 曲奇','零食','碳水 脂肪',230,560);
   group('汽水 雪碧 酸梅汤 乳酸菌饮料 运动饮料','饮品','水 碳水',15,100);
 
+  // 未给出食材的复合菜仅提供宽泛的参考标签，实际配方以用户录入为准。
+  group('提拉米苏 松饼 布丁','零食','碳水 脂肪',90,450);
+  group('芋圆','零食','碳水',100,300);
+  group('热可可','饮品','水 碳水',30,150);
+
   // 完整名称优先于单字。复合菜只拆明确的原料，不推测油盐或配菜。
   const lexicon = new Map(Object.keys(DB).map(key => [key, [key]]));
   function alias(target, names) {
@@ -454,6 +459,12 @@
   alias('糖','葡萄糖');
   alias('笋干','笋干丝 干笋片');
   alias('芥蓝','芥兰');
+  alias('土豆 茄子 青椒','地三鲜');
+  alias('米饭','寿司');
+  alias('粉条','酸辣粉');
+  alias('包子','生煎包');
+  alias('生菜','凯撒沙拉');
+  alias('芒果 柚子','杨枝甘露');
   alias('竹笋','春笋 冬笋 鲜笋 鲜竹笋 竹笋尖 笋尖 笋片 笋丝 笋丁 毛笋 雷笋 竹笋片 嫩笋 笋');
   alias('笋干','干笋 干竹笋 竹笋干 笋干菜');
   alias('莴笋','莴苣 青笋 青笋丝 青笋片');
@@ -500,10 +511,20 @@
 
   // 按原文区间占位，避免删除中间文字后拼出新词，或同一食物第二次出现时命中短词。
   const termsByInitial = new Map();
-  for (const term of lexicon.keys()) {
-    if (!termsByInitial.has(term[0])) termsByInitial.set(term[0], []);
-    termsByInitial.get(term[0]).push(term);
+  const standardTerms = new Map(lexicon);
+  function setAliases(pairs) {
+    lexicon.clear();
+    for (const [k,v] of standardTerms) lexicon.set(k,v);
+    for (const [from,to] of pairs) {
+      if (typeof from === 'string' && from.trim() && Object.hasOwn(DB,to)) lexicon.set(from,[to]);
+    }
+    termsByInitial.clear();
+    for (const term of lexicon.keys()) {
+      if (!termsByInitial.has(term[0])) termsByInitial.set(term[0], []);
+      termsByInitial.get(term[0]).push(term);
+    }
   }
+  setAliases([]);
   function analyzeFoods(text) {
     const found = new Set(), unmatched = [];
     for (const part of (text || '').split(/[，,、。；;！!+＋/\s]+/)) {
@@ -532,5 +553,5 @@
   }
   function parseFoods(text) { return analyzeFoods(text).foods; }
 
-  window.Nutri = { DB, NUTRIENTS, META: NUTRIENTS, TRACK, DRIS, NAME, analyzeFoods, parseFoods };
+  window.Nutri = { setAliases, DB, NUTRIENTS, META: NUTRIENTS, TRACK, DRIS, NAME, analyzeFoods, parseFoods };
 })();

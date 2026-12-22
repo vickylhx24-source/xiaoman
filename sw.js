@@ -1,5 +1,5 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v8';
+const CACHE = 'item-keeper-v9';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
@@ -12,14 +12,28 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('item-keeper-v') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin || e.request.cache === 'no-store') return;
+  if (/\/(?:dish-\d+\.png|ocr\/[^/]+)$/.test(url.pathname)) {
+    // 菜品图集和本地识别组件按需缓存，不拖慢首次安装。
+    e.respondWith(caches.open(CACHE).then(async cache => {
+      const hit = await cache.match(e.request);
+      if (hit) return hit;
+      const res = await fetch(e.request);
+      if (res.ok) await cache.put(e.request, res.clone()).catch(() => {});
+      return res;
+    }));
+    return;
+  }
   // 网络优先：保证每次部署更新都能拿到最新文件；离线时回退缓存
   e.respondWith(
     fetch(e.request).then(resp => {
+      if (!resp.ok) return resp;
       const copy = resp.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
       return resp;

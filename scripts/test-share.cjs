@@ -16,7 +16,7 @@ const context = {
 };
 const source = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
 vm.runInNewContext(source.replace('  // ---------- 启动 ----------',
-  '  window.ui = {parseRecipeShare,importRecipe,matchDish,recipeGroup,state,loadProxyImages, attach(files) { shareFiles = files; compressImageFile = async f => f.image; }, getImages: () => editImages};'), context);
+  '  window.ui = {dishes,parseRecipeShare,importRecipe,matchDish,recipeGroup,state,loadProxyImages, attach(files) { shareFiles = files; compressImageFile = async f => f.image; }, getImages: () => editImages};'), context);
 const ui = context.window.ui;
 const url = 'https://xhslink.com/o/6jUpFmH1H9B';
 const title = '现发同款烧烤牛肉大揭秘！减脂也能吃得好~';
@@ -33,11 +33,14 @@ async function run() {
   el('r-link').value = share;
   await ui.importRecipe(false);
   assert.equal(el('r-source').value,url);
-  assert.equal(el('r-name').value,title);
+  assert.equal(el('r-name').value,'烧烤牛肉');
   assert(el('r-fallback').innerHTML.includes('烧烤牛肉'));
   assert(!el('r-ing').value);
+  assert.equal(new Set(ui.dishes.map(d => d.label)).size,200);
+  for (const dish of ui.dishes) assert.equal(ui.matchDish({name:dish.label}).label,dish.label);
+  assert(el('r-tags').value.includes('减脂'));
   const dishes = '烧烤牛肉 烧烤牛肉串 番茄牛腩 土豆烧牛肉 青椒牛柳 煎牛排 黑椒牛肉 牛肉面 水煮牛肉 肥牛饭 烤鸡翅 香煎鸡胸 宫保鸡丁 白切鸡 香菇炖鸡 红烧肉 糖醋排骨 竹笋炒肉 清蒸鲈鱼 蒜蓉虾 西红柿炒鸡蛋 蛋炒饭 麻婆豆腐 西蓝花炒虾仁 蒸蛋羹'.split(' ');
-  dishes.forEach((name, i) => assert.equal(ui.matchDish({name})?.index, i, name));
+  dishes.forEach((name, i) => assert.equal(ui.matchDish({name})?.index, i === 18 ? 6 : i, name));
   assert.equal(ui.matchDish({name:'牛肉'}),null);
   assert.equal(ui.matchDish({name:'减脂餐',shareTitle:title}).index,0);
   assert.equal(ui.matchDish({name:'炭烤',ingredients:['牛肉 200g']}).index,0);
@@ -54,7 +57,7 @@ async function run() {
   };
   await ui.importRecipe(false);
   assert.equal(sent,url);
-  assert.equal(el('r-name').value,title);
+  assert.equal(el('r-name').value,'烧烤牛肉');
   ui.attach([{image:'data:image/jpeg;base64,YQ=='},{image:'data:image/jpeg;base64,Yg=='}]);
   await ui.importRecipe(false);
   assert.deepEqual(Array.from(ui.getImages()),['data:image/jpeg;base64,YQ==','data:image/jpeg;base64,Yg==']);

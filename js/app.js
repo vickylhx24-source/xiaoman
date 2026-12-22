@@ -20,11 +20,14 @@
   let calDirty = false;
 
   // ---------- 日期工具 ----------
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  function localDate(d) {
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+  }
+  const todayStr = () => localDate(new Date());
   function addDays(str, n) {
     const d = new Date(str + 'T00:00:00');
     d.setDate(d.getDate() + n);
-    return d.toISOString().slice(0, 10);
+    return localDate(d);
   }
   function daysLeft(str) {
     if (!str) return null;
@@ -38,9 +41,11 @@
   function statusOf(it) {
     const s = state.settings;
     const lowThreshold = (it.lowThreshold === '' || it.lowThreshold == null) ? null : Number(it.lowThreshold);
-    const stockLow = lowThreshold != null && Number(it.quantity) <= lowThreshold;
-    const eff = (it.openDate && it.shelfAfterOpen) ? addDays(it.openDate, Number(it.shelfAfterOpen)) : it.expiryDate;
-    const d = daysLeft(eff);
+    const stockLow = Number(it.quantity) <= (lowThreshold ?? 0) ||
+      (!!it.finishDate && daysLeft(it.finishDate) <= Number(s.advanceDays));
+    const afterOpen = it.openDate && it.shelfAfterOpen ? addDays(it.openDate, Number(it.shelfAfterOpen)) : '';
+    const eff = [afterOpen, it.expiryDate].filter(Boolean).sort()[0] || '';
+    const d = it.quantity > 0 ? daysLeft(eff) : null;
     const expired = d != null && d < 0;
     const expiring = d != null && d >= 0 && d <= Number(s.advanceDays);
     const opened = !!it.openDate;
@@ -54,6 +59,8 @@
   // ---------- 初始化 ----------
   async function init() {
     await DB.open();
+    state.settings.personal = await DB.getSetting('personal') || { aliases:[], categories:[], locations:[] };
+    applyPersonal();
     // 读取设置
     const adv = await DB.getSetting('advanceDays');
     const theme = await DB.getSetting('theme');
@@ -71,11 +78,7 @@
     if (proxy != null) state.settings.recipeProxy = proxy;
 
     state.items = await DB.getAllItems(); markCalDirty();
-    if (!state.items.length && !(await DB.getSetting('seeded'))) {
-      await seedSample();
-      await DB.putSetting('seeded', true);
-      state.items = await DB.getAllItems(); markCalDirty();
-    }
+
     state.shopping = await DB.getAllShopping();
     state.events = await DB.getAllEvents();
     state.recipes = await DB.getAllRecipes();
@@ -89,11 +92,7 @@
     const prof = await DB.getSetting('nutritionProfile');
     if (prof) Object.assign(state.nutritionProfile, prof);
     state.nutrition = await loadNutrition();
-    if (!(await DB.getSetting('seededNutrition'))) {
-      await seedNutrition();
-      await DB.putSetting('seededNutrition', true);
-      state.nutrition = await loadNutrition();
-    }
+
 
     applyTheme();
     buildCategoryFilter();
@@ -155,6 +154,7 @@
     $('home-cal-btn').addEventListener('click', () => { exportCalendar(); calDirty = false; renderHome(); });
     $('set-autocal').addEventListener('change', e => { state.settings.autoCal = e.target.checked; saveSetting('autoCal', e.target.checked); renderHome(); });
     $('btn-sample').addEventListener('click', loadSample);
+    $('clear-samples').onclick = clearSamples;
 
     // 菜谱模块（推荐与收藏均在底部「菜谱」Tab）
     document.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => {
@@ -173,6 +173,8 @@
       recMineCat = b.dataset.cat;
       renderRecipes();
     });
+    bindRecipeTools();
+    bindHousehold();
     $('btn-add-recipe').addEventListener('click', () => openRecipeLink());
     $('recipe-edit-cancel').addEventListener('click', () => showSheet('sheet-recipe-edit', false));
     $('recipe-edit-form').addEventListener('submit', onRecipeEditSubmit);
@@ -261,7 +263,7 @@
       $(id).addEventListener('change', saveNutriProfile));
 
     // 设置页
-    $('set-advance').addEventListener('change', e => saveSetting('advanceDays', Number(e.target.value)));
+    $('set-advance').addEventListener('change', e => saveSetting('advanceDays', state.settings.advanceDays = Number(e.target.value)));
     $('set-theme').addEventListener('change', e => { state.settings.theme = e.target.value; saveSetting('theme', e.target.value); applyTheme(); });
     $('set-notify').addEventListener('change', e => { state.settings.notify = e.target.checked; saveSetting('notify', e.target.checked); if (e.target.checked) askNotify(); });
     $('set-member').addEventListener('change', e => { state.settings.member = e.target.value; saveSetting('member', e.target.value); });
@@ -300,14 +302,14 @@
   // ---------- 下拉框构建 ----------
   function buildCategoryFilter() {
     const cats = ['全部', ...KB.categories.map(c => c.id)];
-    $('filter-cat').innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+    $('filter-cat').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
   }
   function buildCatSelect() {
-    $('item-cat').innerHTML = KB.categories.map(c => `<option value="${c.id}">${c.icon} ${c.id}</option>`).join('');
+    $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
   }
   function buildLocationSelect() {
     const dl = $('loc-list');
-    if (dl) dl.innerHTML = KB.locations.map(l => `<option value="${l}"></option>`).join('');
+    if (dl) dl.innerHTML = KB.locations.map(l => `<option value="${escapeHtml(l)}"></option>`).join('');
   }
   function buildUnitSelect() {
     $('item-unit').innerHTML = KB.units.map(u => `<option value="${u}">${u}</option>`).join('');
@@ -513,6 +515,7 @@
       $('item-low').value = it.lowThreshold;
       $('item-open').value = it.openDate;
       $('item-expiry').value = it.expiryDate;
+      $('item-finish').value = it.finishDate || '';
       $('item-shelf').value = it.shelfAfterOpen;
       $('item-barcode').value = it.barcode;
       $('item-price').value = it.price;
@@ -539,11 +542,12 @@
       name: $('item-name').value.trim(),
       category: $('item-cat').value,
       location: $('item-loc').value.trim(),
-      quantity: Number($('item-qty').value) || 1,
+      quantity: Number($('item-qty').value || 1),
       unit: $('item-unit').value,
       lowThreshold: $('item-low').value === '' ? '' : Number($('item-low').value),
       openDate: $('item-open').value,
       expiryDate: $('item-expiry').value,
+      finishDate: $('item-finish').value,
       shelfAfterOpen: $('item-shelf').value === '' ? '' : Number($('item-shelf').value),
       barcode: $('item-barcode').value.trim(),
       price: $('item-price').value === '' ? '' : Number($('item-price').value),
@@ -581,7 +585,7 @@
   async function deleteEditing() {
     if (!state.editingId) return;
     if (!confirm('确定删除该物品？')) return;
-    await DB.deleteItem(state.editingId);
+    await removeRecords('items',[state.editingId]);
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
     renderItems();
@@ -591,10 +595,9 @@
     const it = state.items.find(x => x.id === id);
     if (!it) return;
     if (!confirm('标记为「已丢弃/过期」？将记录浪费金额并从清单移除。')) return;
-    const val = (Number(it.price) || 0) * (Number(it.quantity) || 1);
-    await DB.putEvent({ id: 'ev-' + Date.now(), type: 'waste', date: todayStr(),
-      itemName: it.name, category: it.category, value: val });
-    await DB.deleteItem(id);
+    const val = (Number(it.price) || 0) * (Number(it.quantity) || 0);
+    await removeRecords('items',[id],{ id: 'ev-' + Date.now(), type:'waste',date:todayStr(),
+      itemName:it.name,category:it.category,value:val });
     state.items = await DB.getAllItems(); markCalDirty();
     state.events = await DB.getAllEvents();
     toast('已记录浪费 ¥' + val.toFixed(2));
@@ -614,12 +617,19 @@
     list.sort((a, b) => rank(b) - rank(a));
     const box = $('items-list');
     if (!list.length) { box.innerHTML = '<p class="empty">还没有物品，点击右下角 + 添加吧</p>'; return; }
-    box.innerHTML = list.map(it => cardHtml(it)).join('');
+    const batches = new Map();
+    for (const item of list) {
+      if (!batches.has(item.name)) batches.set(item.name, []);
+      batches.get(item.name).push(item);
+    }
+    box.innerHTML = [...batches].map(([name,items]) => items.length === 1 ? cardHtml(items[0]) :
+      '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+items.length+' 个批次</summary>'+items.map(cardHtml).join('')+'</details>').join('');
     box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = btn.dataset.id, act = btn.dataset.act;
       if (act === 'edit') openItemSheet(id);
       if (act === 'del') discardItem(id);
+      if (act === 'used') finishItem(id);
       if (act === 'buy') addToShopping(id);
     }));
   }
@@ -631,20 +641,24 @@
     if (s.expired) badges += '<span class="badge red">已过期</span>';
     else if (s.expiring) badges += `<span class="badge orange">${s.expiryDays}天后到期</span>`;
     if (s.stockLow) badges += '<span class="badge yellow">库存不足</span>';
+    if (it.quantity <= 0) badges += '<span class="badge gray">已用完</span>';
     if (s.opened) badges += '<span class="badge gray">已开封</span>';
     const expLine = s.eff ? `到期/开封后：${fmtDate(s.eff)}${s.expiryDays != null ? `（${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}）` : ''}` : '未设到期';
     const photo = it.photo && !it.art ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art);
+    if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate)+'</span>';
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
     return `<div class="card pri-${s.primary}">
+      <input class="batch-check" aria-label="选择批次" type="checkbox" value="${escapeHtml(it.id)}">
       ${photo}
       <div class="card-body">
         <div class="card-top"><span class="name">${escapeHtml(it.name)}</span>${price}</div>
-        <div class="meta">${it.category} · 📍${escapeHtml(it.location || '未定位')}${member}</div>
+        <div class="meta">${escapeHtml(it.category)} · 📍${escapeHtml(it.location || '未定位')}${member}</div>
         <div class="meta">数量：${it.quantity}${it.unit} · ${expLine}</div>
         <div class="badges">${badges}</div>
       </div>
       <div class="card-acts">
+        ${it.quantity>0 && !s.expired ? '<button data-act="used" data-id="'+escapeHtml(it.id)+'" title="用完" aria-label="用完">✓</button>' : ''}
         <button data-act="buy" data-id="${it.id}" title="加入待购">🛒</button>
         <button data-act="edit" data-id="${it.id}" title="编辑">✏️</button>
         <button data-act="del" data-id="${it.id}" title="丢弃/过期">🗑️</button>
@@ -655,6 +669,7 @@
 
   // ---------- 渲染：首页仪表盘 ----------
   function renderHome() {
+    renderPlan();
     const counts = { total: state.items.length, expired: 0, expiring: 0, low: 0, opened: 0 };
     let value = 0, waste = 0;
     state.items.forEach(it => {
@@ -663,7 +678,7 @@
       if (s.expiring) counts.expiring++;
       if (s.stockLow) counts.low++;
       if (s.opened) counts.opened++;
-      if (it.price) value += Number(it.price) * (Number(it.quantity) || 1);
+      if (it.price) value += Number(it.price) * (Number(it.quantity) || 0);
     });
     state.events.forEach(ev => { if (ev.type === 'waste') waste += Number(ev.value) || 0; });
 
@@ -690,7 +705,7 @@
     $('stat-waste').textContent = '¥' + waste.toFixed(0);
 
     // 分类环形图
-    const byCat = {};
+    const byCat = Object.create(null);
     state.items.forEach(it => { byCat[it.category] = (byCat[it.category] || 0) + 1; });
     const segs = KB.categories.filter(c => byCat[c.id]).map(c => ({ label: c.id, value: byCat[c.id], color: catColor(c.id) }));
     drawDoughnut($('chart-cat'), segs);
@@ -731,14 +746,14 @@
 
   // ---------- 临期菜谱推荐（按紧急度排序）----------
   function matchRecipes(items) {
-    const map = {};
+    const map = Object.create(null);
     items.forEach(it => {
-      const nm = (it.name || '').toLowerCase();
       const s = statusOf(it);
-      const urg = s.expired ? 3 : s.expiring ? 2 : 0;
+      if (s.expired || it.quantity <= 0) return;
+      const urg = s.expiring ? 1 + Number(state.settings.advanceDays) - s.expiryDays : 0;
       (state.recipes || []).forEach(r => {
         const names = recipeIngredientNames(r).map(x => x.toLowerCase());
-        if (names.some(k => nm.includes(k))) {
+        if (names.some(k => canUse(it,k))) {
           if (!map[r.id]) map[r.id] = Object.assign({}, r, { matchNames: [], urgency: 0 });
           if (map[r.id].matchNames.indexOf(it.name) === -1) map[r.id].matchNames.push(it.name);
           map[r.id].urgency = Math.max(map[r.id].urgency, urg);
@@ -749,15 +764,22 @@
   }
 
   // ---------- 冰箱 → 菜谱匹配辅助 ----------
-  function fridgeNames() { return state.items.map(i => (i.name || '').toLowerCase()); }
   function fridgeHas(name) {
     const n = (name || '').toLowerCase().trim();
     if (!n) return false;
-    return fridgeNames().some(x => x.includes(n));
+    return state.items.some(it => canUse(it, n));
   }
   // 菜谱需要的食材名列表（内置=needs；收藏=从食材行提取名称）
   function recipeIngredientNames(r) {
-    if (r.needs) return r.needs.slice();
+    if (r.needs) {
+      // 内置菜谱的 needs 含同义词和可选项。按实际需要列出，避免重复采购。
+      const essentials = {
+        tomato_egg:['鸡蛋','番茄'], egg_rice:['鸡蛋','米饭'], veg_stir:['青菜'],
+        tomato_beef:['番茄','牛肉'], noodle_scallion:['面条','葱'], yogurt_cup:['酸奶','水果'],
+        chicken_pan:['鸡胸'], garlic_shrimp:['虾','蒜']
+      };
+      return (essentials[r.id.replace(/^rc-bi-/,'')] || r.needs).slice();
+    }
     if (Array.isArray(r.ingredients)) return r.ingredients.map(extractIngredientName).filter(Boolean);
     return [];
   }
@@ -801,6 +823,8 @@
 
   function itemThumbnail(name, category, id) {
     const art = artById.get(id) || KB.itemIllustration(name);
+    const custom = state.settings.personal?.categories.find(c=>c.id===category);
+    if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
     if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
     const offset = {
@@ -887,11 +911,34 @@
   ];
   // 具体菜名优先，例如“烧烤牛肉串”应选串而非烤肉片。
   const dishOrder = [1,7,9,8,5,0,6,2,3,4,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24];
+  const dishPages = [
+    dishRules.map(row => row[0]).join(' '),
+    '红烧牛肉 红烧排骨 可乐鸡翅 辣子鸡 口水鸡 葱油鸡 黄焖鸡 咖喱鸡 土豆炖鸡 大盘鸡 鱼香肉丝 回锅肉 锅包肉 糖醋里脊 京酱肉丝 梅菜扣肉 粉蒸肉 肉末茄子 冬瓜排骨汤 玉米排骨汤 孜然羊肉 烤羊肉串 葱爆羊肉 烤鸭 啤酒鸭',
+    '清炒时蔬 蒜蓉西兰花 手撕包菜 酸辣土豆丝 地三鲜 干煸四季豆 蚝油生菜 蒜蓉空心菜 香菇青菜 虎皮青椒 清炒莴笋 油焖竹笋 凉拌黄瓜 凉拌木耳 凉拌藕片 家常豆腐 红烧豆腐 皮蛋豆腐 小葱拌豆腐 番茄豆腐汤 番茄蛋汤 紫菜蛋花汤 冬瓜汤 南瓜汤 菌菇汤',
+    '红烧鱼 酸菜鱼 水煮鱼 烤鱼 糖醋鱼 鲫鱼豆腐汤 清蒸鲈鱼 剁椒鱼头 香煎三文鱼 三文鱼刺身 白灼虾 油焖大虾 椒盐虾 虾仁炒蛋 虾仁豆腐 香辣蟹 清蒸螃蟹 蒜蓉扇贝 辣炒花甲 铁板鱿鱼 麻辣小龙虾 海鲜粥 海鲜炒饭 海鲜意面 鳕鱼',
+    '扬州炒饭 酱油炒饭 咖喱饭 黄焖鸡米饭 煲仔饭 寿司 饭团 紫菜包饭 蛋包饭 韩式拌饭 葱油拌面 炸酱面 担担面 热干面 凉面 番茄鸡蛋面 酸辣粉 螺蛳粉 炒河粉 过桥米线 肉酱意面 奶油意面 披萨 汉堡 炸鸡',
+    '小米粥 皮蛋瘦肉粥 燕麦粥 南瓜粥 八宝粥 小笼包 生煎包 馒头 花卷 烧麦 煎饺 水饺 馄饨 肠粉 煎饼果子 葱油饼 鸡蛋饼 油条 豆浆 茶叶蛋 吐司 三明治 贝果 可颂 松饼',
+    '鸡胸肉沙拉 牛油果沙拉 水果沙拉 凯撒沙拉 金枪鱼沙拉 蔬菜沙拉 藜麦沙拉 虾仁沙拉 荞麦面 鸡肉卷 煎蛋 水煮蛋 厚蛋烧 牛油果吐司 酸奶水果杯 烤红薯 蒸玉米 烤南瓜 烤蔬菜 土豆泥 凉拌鸡丝 凉拌豆腐丝 西葫芦炒蛋 韭菜炒蛋 青椒炒蛋',
+    '草莓蛋糕 巧克力蛋糕 芝士蛋糕 提拉米苏 蛋挞 曲奇 布丁 冰淇淋 芒果西米露 杨枝甘露 银耳羹 红豆汤 绿豆汤 汤圆 芋圆 香蕉奶昔 草莓奶昔 柠檬茶 珍珠奶茶 抹茶拿铁 拿铁 美式咖啡 橙汁 西瓜汁 热可可'
+  ];
+  const dishes = dishPages.flatMap((page, sheet) => page.split(' ').map((label,index) => ({label,index,sheet})));
+  const exactDishes = [...dishes].sort((a,b) => b.label.length - a.label.length);
+  function recipeTags(text) {
+    return ['减脂','早餐','午餐','晚餐','下饭菜','快手菜','空气炸锅','烤箱','低脂','高蛋白','甜品','夜宵','烧烤','凉拌','家常菜','便当'].filter(t => text.includes(t));
+  }
+  function conciseTitle(text) {
+    const dish = exactDishes.find(d => text.includes(d.label));
+    return dish && /大揭秘|同款|教程|做法|教你|必学|[！!]|收藏/.test(text) ? dish.label : text;
+  }
   function matchDish(recipe) {
+    const manual = dishes.find(d => d.label === recipe.cover);
+    if (manual) return manual;
     const name = (recipe.name || '').replace(/\s+/g, '');
     const texts = [name, recipe.shareTitle, [name, ...recipeIngredientNames(recipe)].join(' ')];
     for (const text of texts) {
       if (!text) continue;
+      const exact = exactDishes.find(d => text.includes(d.label));
+      if (exact && !(exact.label === '烧烤牛肉' && text.includes('牛肉串'))) return exact;
       for (const index of dishOrder) {
         const [label, ...patterns] = dishRules[index];
         if (patterns.every(pattern => pattern.test(text))) return { label, index };
@@ -901,9 +948,10 @@
   }
   function dishArt(recipe, cls, dish = matchDish(recipe)) {
     if (!dish) return recipeArt(recipeGroup(recipe), cls);
+    const image = dish.sheet ? 'dish-' + dish.sheet + '.png' : 'dishes.png';
     const x = (dish.index % 5) * 25;
     const y = [1.5,26.5,50.5,74.5,98.5][Math.floor(dish.index / 5)];
-    return `<span class="category-art ${cls}" role="img" aria-label="${dish.label}插画"><span style="background-position:${x}% ${y}%" class="dish-art"></span></span>`;
+    return `<span class="category-art ${cls}" role="img" aria-label="${dish.label}插画"><span style="background-image:url(./${image});background-position:${x}% ${y}%" class="dish-art"></span></span>`;
   }
 
   function recipeGroup(r) {
@@ -941,8 +989,8 @@
   // 推荐页的一行菜谱卡片
   function recipeRow(r, kind) {
     let badge = '';
-    if (kind === 'urgent') badge = r.urgency >= 3 ? '<span class="badge red">已过期食材</span>' : '<span class="badge orange">临期</span>';
-    const meta = (r.matchNames && r.matchNames.length) ? '用掉临期：' + escapeHtml(r.matchNames.join('、')) : '需要：' + escapeHtml((r.needs || recipeIngredientNames(r)).join('、'));
+    if (kind === 'urgent') badge = '<span class="badge orange">临期</span>';
+    const meta = (r.matchNames && r.matchNames.length) ? '用掉临期：' + escapeHtml(r.matchNames.join('、')) : '需要：' + escapeHtml(recipeIngredientNames(r).join('、'));
     const badges = badge ? '<div class="badges">' + badge + '</div>' : '';
     return `<div class="recipe" data-recipe="${r.id}">
       ${r.ico ? `<div class="recipe-ico">${r.ico}</div>` : dishArt(r, "recipe-ico")}
@@ -952,11 +1000,11 @@
 
   function renderRecipes() {
     // 推荐段：仅临期优先 + 现在就能做
-    const expiringItems = state.items.filter(i => { const s = statusOf(i); return s.expiring || s.expired; });
+    const expiringItems = state.items.filter(i => i.quantity > 0 && statusOf(i).expiring);
     const urgent = matchRecipes(expiringItems);
     $('rec-urgent-list').innerHTML = urgent.length ? urgent.map(r => recipeRow(r, 'urgent')).join('')
       : '<p class="empty">没有临期食材，赞！</p>';
-    const nowList = state.recipes.filter(recipeCookable);
+    const nowList = rankRecipes().map(x => x.r).filter(recipeCookable);
     $('rec-now-list').innerHTML = nowList.length ? nowList.map(r => recipeRow(r, 'now')).join('')
       : '<p class="empty">冰箱里还凑不齐一道菜，去买点料吧～</p>';
 
@@ -978,13 +1026,13 @@
     let list = state.recipes.filter(r => {
       if (recMineCat !== '全部' && recipeGroup(r) !== recMineCat) return false;
       if (!q) return true;
-      if (r.name.toLowerCase().includes(q)) return true;
+      if ([r.name, r.shareTitle, ...(r.tags || [])].join(' ').toLowerCase().includes(q)) return true;
       return recipeIngredientNames(r).some(n => n.toLowerCase().includes(q));
     });
     const grid = $('rec-mine-grid');
     if (list.length) {
       grid.innerHTML = list.map(r => {
-        const cover = (r.images && r.images.length) ? `<img src="${escapeHtml(r.images[0])}" alt="">` : dishArt(r, 'rec-cover');
+        const cover = (!r.cover && r.images && r.images.length) ? `<img src="${escapeHtml(r.images[0])}" alt="">` : dishArt(r, 'rec-cover');
         return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))}</div></div>`;
       }).join('');
       // 历史收藏的外链可能过期，封面加载失败时也使用菜品插画。
@@ -1032,12 +1080,15 @@
     html += '<button id="rd-eat" class="block-btn outline">🍽️ 记录吃了这道菜</button>';
     html += '<button id="rd-edit" class="block-btn outline">✏️ 编辑菜谱</button>';
     html += '<button id="rd-del" class="block-btn danger">🗑️ 删除菜谱</button>';
+    if (r.tags?.length) html = '<div class="xm-chips">'+r.tags.map(t=>'<span class="chip">'+escapeHtml(t)+'</span>').join('')+'</div>'+html;
+    const previous = lastCooked(r);
+    if (previous) html = '<p class="tip">上次记录 · ' + escapeHtml(previous) + '</p>' + html;
     $('recipe-body').innerHTML = html;
     $('recipe-body').querySelectorAll('.rec-imgs img').forEach(img => {
       img.addEventListener('click', () => openImageViewer(r.images, Number(img.dataset.imgIdx)));
     });
     $('rd-buy').onclick = () => addRecipeToShopping(r);
-    $('rd-eat').onclick = () => { showSheet('sheet-recipe', false); openNutriSheet(null, r.name); };
+    $('rd-eat').onclick = () => { showSheet('sheet-recipe', false); openNutriSheet(null, mealText(r), r); };
     $('rd-edit').onclick = () => { showSheet('sheet-recipe', false); openRecipeEdit(r.id); };
     $('rd-del').onclick = () => deleteRecipe(r.id);
     showSheet('sheet-recipe', true);
@@ -1071,6 +1122,8 @@
     const f = $('recipe-edit-form');
     $('r-import-note').hidden = true;
     f.dataset.shareTitle = '';
+    f.dataset.cover = '';
+    $('dish-library').open = false;
     f.reset();
     editImages = [];
     $('r-img-preview').innerHTML = '';
@@ -1080,8 +1133,9 @@
       $('recipe-edit-title').textContent = '编辑菜谱';
       $('r-name').value = r.name;
       f.dataset.shareTitle = r.shareTitle || '';
+      f.dataset.cover = r.cover || '';
       $('r-source').value = r.source || '';
-      $('r-ing').value = (r.ingredients || []).join('\n');
+      $('r-ing').value = (r.builtin ? recipeIngredientNames(r) : r.ingredients || []).join('\n');
       $('r-steps').value = (r.steps || []).join('\n');
       $('r-tags').value = (r.tags || []).join(',');
       $('r-cat').value = r.category || 'auto';
@@ -1104,6 +1158,7 @@
   }
   async function appendRecipeImages(files) {
     const target = editImages;
+    $('recipe-edit-form').dataset.cover = '';
     for (const file of files) {
       try { target.push(await compressImageFile(file)); }
       catch { toast('图片读取失败，请换一张'); }
@@ -1112,11 +1167,15 @@
   }
   function renderRecipeFallback() {
     const cat = $('r-cat').value;
-    const recipe = { name: $('r-name').value, category: cat === 'auto' ? '' : cat,
+    const form = $('recipe-edit-form');
+    const original = form.dataset.shareTitle || '';
+    $('original-title').hidden = !original || original === $('r-name').value;
+    $('original-title').textContent = '恢复原标题 · ' + original;
+    const recipe = { cover: form.dataset.cover, name: $('r-name').value, category: cat === 'auto' ? '' : cat,
       shareTitle: $('recipe-edit-form').dataset.shareTitle, ingredients: $('r-ing').value.split('\n') };
     const dish = matchDish(recipe);
     const label = dish?.label || groupLabel(recipeGroup(recipe));
-    $('r-fallback').innerHTML = editImages.length ? '' : dishArt(recipe, 'thumb', dish) + ' ' + escapeHtml(label) + ' · 插画封面';
+    $('r-fallback').innerHTML = editImages.length && !recipe.cover ? '' : dishArt(recipe, 'thumb', dish) + ' ' + escapeHtml(label) + ' · 插画封面';
   }
   function renderEditImages() {
     renderRecipeFallback();
@@ -1132,13 +1191,16 @@
     if (!name) { toast('请填写菜名'); return; }
     const ingredients = $('r-ing').value.split('\n').map(s => s.trim()).filter(Boolean);
     const steps = $('r-steps').value.split('\n').map(s => s.trim()).filter(Boolean);
-    const tags = $('r-tags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    const tags = ($('r-tags').value || recipeTags(name).join(',')).split(/[,，]/).map(s => s.trim()).filter(Boolean);
     const rawSource = $('r-source').value.trim();
     const source = parseRecipeShare(rawSource).url || rawSource;
     const cat = $('r-cat').value;
     const id = $('recipe-edit-form').dataset.id;
+    if (source && state.recipes.some(r => r.id !== id && r.source && sameSource(r.source, source)) &&
+        !confirm('已经收藏过这个链接，仍要保存另一份吗？')) return;
     const rec = {
       id: id || ('rc-' + Date.now() + Math.random().toString(36).slice(2, 6)),
+      cover: $('recipe-edit-form').dataset.cover || '',
       name, source, ingredients, steps, tags, images: editImages.slice(),
       shareTitle: $('recipe-edit-form').dataset.shareTitle || '',
       category: cat && cat !== 'auto' ? cat : '',
@@ -1152,7 +1214,7 @@
   }
   async function deleteRecipe(id) {
     if (!confirm('确定删除该菜谱？')) return;
-    await DB.deleteRecipe(id);
+    await removeRecords('recipes',[id]);
     state.recipes = await DB.getAllRecipes();
     showSheet('sheet-recipe', false);
     toast('已删除');
@@ -1178,8 +1240,94 @@
     return { url, title };
   }
   let linkVersion = 0, shareFiles = [];
+  function sameSource(a,b) {
+    function key(s) {
+      try {
+        const u = new URL(parseRecipeShare(s).url || s);
+        u.hash = '';
+        if (/(^|\.)(xiaohongshu\.com|xhslink\.com)$/.test(u.hostname)) u.search = '';
+        return u.href.replace(/\/$/,'');
+      } catch { return s.trim(); }
+    }
+    return key(a) === key(b);
+  }
+  function bindRecipeTools() {
+    const picker = $('dish-library');
+    function choices() {
+      const query = $('dish-query').value.trim();
+      $('dish-choices').innerHTML = '<button type="button" data-cover="">恢复自动<br>照片优先</button>' +
+        dishes.filter(d => d.label.includes(query)).map(d =>
+          '<button type="button" data-cover="'+ d.label +'">'+ dishArt({}, 'thumb', d) + d.label + '</button>').join('');
+    }
+    picker.ontoggle = () => { if (picker.open) choices(); };
+    $('dish-query').oninput = choices;
+    $('dish-query').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+    $('dish-choices').onclick = e => {
+      const choice = e.target.closest('[data-cover]');
+      if (!choice) return;
+      $('recipe-edit-form').dataset.cover = choice.dataset.cover;
+      picker.open = false;
+      renderRecipeFallback();
+    };
+    $('original-title').onclick = () => {
+      $('r-name').value = $('recipe-edit-form').dataset.shareTitle;
+      renderRecipeFallback();
+    };
+    $('read-screenshot').onclick = readScreenshots;
+  }
+
+  async function readScreenshots() {
+    if (!shareFiles.length) return toast('请先选择或粘贴截图');
+    const version = linkVersion;
+    const files = shareFiles.slice();
+    const button = $('read-screenshot');
+    const status = $('ocr-state');
+    button.disabled = true;
+    status.textContent = '正在加载中文识别组件…';
+    let worker;
+    try {
+      if (!window.Tesseract) await new Promise((resolve,reject) => {
+        const script = document.createElement('script');
+        script.src = './ocr/tesseract.min.js';
+        script.onload = resolve; script.onerror = reject;
+        document.head.append(script);
+      });
+      const base = new URL('./ocr/', location.href).href;
+      worker = await window.Tesseract.createWorker('chi_sim', 1, {
+        workerPath: base + 'worker.min.js', corePath: base + 'tesseract-core-lstm.wasm.js',
+        langPath: base.slice(0,-1), workerBlobURL:false
+      });
+      const lines = [];
+      for (const file of files) {
+        if (version !== linkVersion) return;
+        status.textContent = '正在识别第 ' + (lines.length + 1) + ' / ' + files.length + ' 张';
+        let result = await worker.recognize(file);
+        if (result.data.confidence < 75 && window.createImageBitmap) {
+          const bitmap = await createImageBitmap(file);
+          const small = document.createElement('canvas');
+          small.width = Math.max(1,Math.round(bitmap.width*0.7));
+          small.height = Math.max(1,Math.round(bitmap.height*0.7));
+          small.getContext('2d').drawImage(bitmap,0,0,small.width,small.height);
+          bitmap.close();
+          const retry = await worker.recognize(small);
+          if (retry.data.confidence > result.data.confidence) result = retry;
+        }
+        lines.push(result.data.text.replace(/([\u4e00-\u9fff]) +(?=[\u4e00-\u9fff])/g,'$1').trim());
+      }
+      if (version !== linkVersion) return;
+      $('r-paste').value = [$('r-paste').value,...lines].filter(Boolean).join('\n');
+      status.textContent = lines.some(Boolean) ? '已填入笔记正文，请核对食材和步骤。' : '未读到文字，请换清晰的截图。';
+    } catch {
+      if (version === linkVersion) status.textContent = '识别未完成，请检查网络或粘贴文字。';
+    } finally {
+      button.disabled = false;
+      if (worker) await worker.terminate();
+    }
+  }
+
   function openRecipeLink() {
     shareFiles = [];
+    $('ocr-state').textContent = '';
     linkVersion++;
     $('recipe-link-form').reset();
     $('r-share-count').textContent = '';
@@ -1232,11 +1380,17 @@
       shareFiles = [];
       $('r-share-files').value = '';
     }
-    const parsed = parseRecipeText(body || data.text || '');
+    const lines = body.split('\n');
+    const first = lines[0].trim();
+    const headline = first.length <= 40 && !/^(食材|用料|材料|做法|步骤|原料|配料|\d)/.test(first) &&
+      (first === title || first === data.title || matchDish({name:first}) || /^(食材|用料|材料|做法|步骤)/.test(lines[1]?.trim() || ''));
+    const parsed = parseRecipeText(body ? (headline ? lines.slice(1).join('\n') : body) : data.text || '');
     showSheet('sheet-recipe-link', false);
     openRecipeEdit(null);
-    $('r-name').value = data.title || title;
-    $('recipe-edit-form').dataset.shareTitle = title;
+    const original = data.title || title || (headline ? first : '');
+    $('r-name').value = conciseTitle(original);
+    $('r-tags').value = recipeTags([original,title,body].join(' ')).join(',');
+    $('recipe-edit-form').dataset.shareTitle = title || original;
     $('r-source').value = url;
     $('r-ing').value = (!body && data.ingredients?.length ? data.ingredients : parsed.ing).join('\n');
     $('r-steps').value = (!body && data.steps?.length ? data.steps : parsed.steps).join('\n');
@@ -1374,6 +1528,7 @@
   // 食材显示名（拆解来源时更自然，如「鸡翅」→「鸡肉」）
   function foodLabel(f) { return (Nutri.NAME && Nutri.NAME[f]) || f; }
   function renderNutrition() {
+    renderWeek();
     const date = todayStr();
     const prog = dayProgress(date);
     const covered = prog.cover; // 营养素 key -> [来源显示名]
@@ -1518,12 +1673,12 @@
     }));
     list.querySelectorAll('[data-nutri-del2]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('删除这条饮食记录？')) return;
-      await DB.deleteNutrition(b.dataset.nutriDel2);
+      await removeRecords('nutrition',[b.dataset.nutriDel2]);
       state.nutrition = await loadNutrition();
       openNutriDayDetail(date); // 刷新当日视图
     }));
   }
-  function openNutriSheet(id, prefill) {
+  function openNutriSheet(id, prefill, recipe) {
     editingNutriId = id;
     lastParseId = null;
     const f = $('nutri-form');
@@ -1531,6 +1686,8 @@
     $('nutri-photo-preview').style.display = 'none';
     $('nutri-preview').innerHTML = '';
     $('nutri-date').value = todayStr();
+    prepareMeal(recipe, id);
+    renderAliases();
     if (id) {
       const r = state.nutrition.find(x => x.id === id);
       if (!r) return;
@@ -1584,10 +1741,10 @@
       id, date, ts: Date.now(), meal, raw: text.trim() || ('智能识别 · ' + foods.length + ' 种食材'),
       foods, kcal: kcalEstimate(foods), photo: $('nutri-form').dataset.photo || ''
     };
+    if (!(await saveMeal(rec))) return;
     lastParseId = id;
-    await DB.putNutrition(rec);
     state.nutrition = await loadNutrition();
-    renderNutrition();
+    refreshAfterMeal();
     toast('已计入 ' + date + ' 的饮食记录 ✓');
   }
   async function onNutriSubmit(e) {
@@ -1603,12 +1760,12 @@
       kcal: foods.length ? kcalEstimate(foods) : [0, 0],
       photo: $('nutri-form').dataset.photo || ''
     };
-    await DB.putNutrition(rec);
+    if (!(await saveMeal(rec))) return;
     state.nutrition = await loadNutrition();
     lastParseId = null;
     showSheet('sheet-nutri', false);
     toast('已记录');
-    renderNutrition();
+    refreshAfterMeal();
   }
   async function onNutriPhoto(e) {
     const file = e.target.files[0]; if (!file) return;
@@ -1664,7 +1821,7 @@
   async function deleteNutri() {
     if (!editingNutriId) return;
     if (!confirm('删除这条饮食记录？')) return;
-    await DB.deleteNutrition(editingNutriId);
+    await removeRecords('nutrition',[editingNutriId]);
     state.nutrition = await loadNutrition();
     showSheet('sheet-nutri', false);
     toast('已删除');
@@ -1692,17 +1849,6 @@
     await saveSetting('nutritionProfile', p);
     renderNutriProfile();
     if ($('view-nutrition').classList.contains('active')) renderNutrition();
-  }
-  async function seedNutrition() {
-    const t = todayStr();
-    const recs = [
-      { meal: '早餐', raw: '一杯牛奶 + 一个煮鸡蛋', foods: Nutri.parseFoods('牛奶 鸡蛋') },
-      { meal: '午餐', raw: '西兰花炒虾仁、一碗米饭', foods: Nutri.parseFoods('西兰花炒虾仁 米饭') }
-    ];
-    for (const r of recs) {
-      if (state.nutrition.some(x => x.date === t && x.raw === r.raw)) continue;
-      await DB.putNutrition({ id: 'nt-seed-' + Date.now() + Math.random().toString(36).slice(2, 5), date: t, ts: Date.now(), meal: r.meal, raw: r.raw, foods: r.foods, kcal: kcalEstimate(r.foods), photo: '' });
-    }
   }
 
   // ---------- 导出到期日到日历(.ics) ----------
@@ -1745,7 +1891,7 @@
         arr.map(it => {
           const s = statusOf(it);
           const info = s.eff ? `${fmtDate(s.eff)} · ${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}` : '';
-          return `<div class="rem-item ${cls}"><div><b>${escapeHtml(it.name)}</b><br><small>${KB.categoryById(it.category).icon}${it.category} · ${escapeHtml(it.location || '')} · ${info}</small></div>
+          return `<div class="rem-item ${cls}"><div><b>${escapeHtml(it.name)}</b><br><small>${escapeHtml(KB.categoryById(it.category).icon)}${escapeHtml(it.category)} · ${escapeHtml(it.location || '')} · ${info}</small></div>
             <button class="mini" data-buy="${it.id}">🛒待购</button></div>`;
         }).join('') + '</div>';
     };
@@ -1766,7 +1912,7 @@
 
   // ---------- 渲染：统计 ----------
   function renderStats() {
-    const byCat = {};
+    const byCat = Object.create(null);
     state.items.forEach(it => { byCat[it.category] = (byCat[it.category] || 0) + 1; });
     const segs = KB.categories.filter(c => byCat[c.id]).map(c => ({ label: c.id, value: byCat[c.id], color: catColor(c.id) }));
     drawDoughnut($('chart-cat2'), segs);
@@ -1774,8 +1920,8 @@
     // 浪费趋势（最近6个月）
     const months = [];
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(); d.setMonth(d.getMonth() - i);
-      months.push(d.toISOString().slice(0, 7));
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+      months.push(localDate(d).slice(0, 7));
     }
     const wasteByM = months.map(m => state.events.filter(e => e.type === 'waste' && (e.date || '').slice(0, 7) === m)
       .reduce((s, e) => s + (Number(e.value) || 0), 0));
@@ -1786,7 +1932,7 @@
     $('stats-waste-count').textContent = state.events.filter(e => e.type === 'waste').length;
 
     // 浪费分类
-    const byCatWaste = {};
+    const byCatWaste = Object.create(null);
     state.events.filter(e => e.type === 'waste').forEach(e => { byCatWaste[e.category] = (byCatWaste[e.category] || 0) + (Number(e.value) || 0); });
     const wasteSegs = Object.keys(byCatWaste).map(c => ({ label: c, value: byCatWaste[c], color: catColor(c) }));
     drawDoughnut($('chart-waste-cat'), wasteSegs);
@@ -1801,14 +1947,15 @@
     $('shopping-clear').style.display = 'block';
     box.innerHTML = state.shopping.map(s => `<div class="shop-item ${s.done ? 'done' : ''}">
       <label><input type="checkbox" data-sh="${s.id}" ${s.done ? 'checked' : ''}> <span>${escapeHtml(s.name)} ×${s.qty}</span></label>
-      <button class="mini del" data-shdel="${s.id}">✕</button></div>`).join('');
+      <button class="link-btn" data-stock="${escapeHtml(s.id)}">入库</button><button class="mini del" data-shdel="${s.id}">✕</button></div>`).join('');
     box.querySelectorAll('[data-sh]').forEach(c => c.addEventListener('change', async () => {
       const s = state.shopping.find(x => x.id === c.dataset.sh); s.done = c.checked; await DB.putShopping(s); renderShopping();
     }));
+    box.querySelectorAll('[data-stock]').forEach(b => b.onclick = () => stockPurchase(b));
     box.querySelectorAll('[data-shdel]').forEach(b => b.addEventListener('click', async () => {
-      await DB.deleteShopping(b.dataset.shdel); state.shopping = await DB.getAllShopping(); renderShopping();
+      await removeRecords('shopping',[b.dataset.shdel]); state.shopping = await DB.getAllShopping(); renderShopping();
     }));
-    $('shopping-clear').onclick = async () => { if (confirm('清空待购清单？')) { await DB.clearShopping(); state.shopping = []; renderShopping(); } };
+    $('shopping-clear').onclick = async () => { if (confirm('清空待购清单？')) { await removeRecords('shopping',state.shopping.map(s=>s.id)); state.shopping = []; renderShopping(); } };
   }
 
   // ---------- 渲染：我的/设置 ----------
@@ -1874,7 +2021,7 @@
 
   // ---------- 导出/导入/清空 ----------
   function exportData() {
-    const data = { app: 'item-keeper', version: 1, exportedAt: new Date().toISOString(),
+    const data = { app: 'item-keeper', version: 2, nutritionProfile: state.nutritionProfile, exportedAt: new Date().toISOString(),
       items: state.items, shopping: state.shopping, events: state.events, recipes: state.recipes, nutrition: state.nutrition, settings: state.settings };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1882,6 +2029,8 @@
     a.download = '小满备份-' + todayStr() + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
+    state.settings.personal.backup = todayStr();
+    persistPersonal(); renderBackupHint();
     toast('备份已导出');
   }
   function importData(e) {
@@ -1890,20 +2039,36 @@
     reader.onload = async () => {
       try {
         const data = JSON.parse(reader.result);
-        if (!confirm('导入将覆盖当前同名物品，确定继续？')) return;
-        if (Array.isArray(data.items)) for (const it of data.items) await DB.putItem(it);
-        if (Array.isArray(data.shopping)) for (const s of data.shopping) await DB.putShopping(s);
-        if (Array.isArray(data.events)) for (const ev of data.events) await DB.putEvent(ev);
-        if (Array.isArray(data.recipes)) for (const rc of data.recipes) await DB.putRecipe(rc);
-        if (Array.isArray(data.nutrition)) for (const n of data.nutrition) await DB.putNutrition(n);
-        if (data.settings) { Object.assign(state.settings, data.settings); await saveSetting('advanceDays', state.settings.advanceDays); await saveSetting('theme', state.settings.theme); await saveSetting('members', state.settings.members); applyTheme(); buildMemberSelect(); buildMemberFilter(); }
-        if (data.nutritionProfile) { Object.assign(state.nutritionProfile, data.nutritionProfile); await saveSetting('nutritionProfile', state.nutritionProfile); }
+        if (data.app !== 'item-keeper' || !Array.isArray(data.items)) throw Error('格式错误');
+        if (!confirm('按编号合并备份，覆盖相同编号的记录和备份中的设置，继续吗？')) return;
+        const changes = [];
+        for (const store of ['items','recipes','shopping','nutrition','events']) {
+          for (const record of data[store] || []) {
+            if (!record.id) throw Error('缺少编号');
+            changes.push({store,put:record});
+          }
+        }
+        const settings = {...state.settings};
+        for (const key of Object.keys(settings)) {
+          if (!Object.hasOwn(data.settings || {},key)) continue;
+          settings[key] = data.settings[key];
+          changes.push({store:'settings',put:{key,value:settings[key]}});
+        }
+        const p = settings.personal;
+        if (![p.aliases,p.categories,p.locations].every(Array.isArray) ||
+            !p.aliases.every(a=>Array.isArray(a) && a.length===2) ||
+            !p.categories.every(c=>typeof c.id==='string')) throw Error('设置无效');
+        const profile = {...state.nutritionProfile,...data.nutritionProfile};
+        changes.push({store:'settings',put:{key:'nutritionProfile',value:profile}});
+        await DB.commit(changes);
+        state.settings = settings; state.nutritionProfile = profile;
+        updateChoices(); applyTheme(); buildMemberSelect(); buildMemberFilter();
         state.items = await DB.getAllItems(); markCalDirty();
         state.shopping = await DB.getAllShopping();
         state.events = await DB.getAllEvents();
         state.recipes = await DB.getAllRecipes();
         state.nutrition = await loadNutrition();
-        toast('导入完成');
+        renderMe(); toast('导入完成');
         renderItems();
       } catch (err) { toast('导入失败：文件格式错误'); }
     };
@@ -1911,7 +2076,7 @@
     e.target.value = '';
   }
   async function clearAll() {
-    if (!confirm('确定清空全部物品、待购与统计？此操作不可恢复（请先导出备份）')) return;
+    if (!confirm('确定清空全部物品、待购、统计和饮食记录？此操作不可恢复（请先导出备份）')) return;
     await DB.clearItems(); await DB.clearShopping(); await DB.clearEvents(); await DB.clearNutrition();
     state.items = []; state.shopping = []; state.events = []; state.nutrition = [];
     toast('已清空'); renderItems(); renderHome();
@@ -1982,9 +2147,8 @@
   }
 
   // ---------- 示例数据与日历同步辅助 ----------
-  async function seedSample() {
-    const t = todayStr();
-    const seeds = [
+  function sampleRows(t) {
+    return [
       { name: '纯牛奶', category: '蛋奶', location: '冰箱-冷藏室', quantity: 1, unit: '盒', openDate: addDays(t, -2), shelfAfterOpen: 5, price: 8, note: '开封后尽快喝' },
       { name: '鸡蛋', category: '蛋奶', location: '冰箱-冷藏室', quantity: 10, unit: '个', expiryDate: addDays(t, 2), price: 15 },
       { name: '西红柿', category: '蔬菜肉类', location: '冰箱-冷藏室', quantity: 4, unit: '个', expiryDate: addDays(t, 1), price: 5 },
@@ -1996,9 +2160,31 @@
       { name: '苹果', category: '水果', location: '果篮', quantity: 5, unit: '个', expiryDate: addDays(t, 5), price: 10 },
       { name: '矿泉水', category: '饮料', location: '储物间', quantity: 1, unit: '箱', lowThreshold: 1, price: 30 }
     ];
-    for (const o of seeds) {
+  }
+  async function clearSamples() {
+    const items = state.items.filter(it => {
+      if (it.updatedAt !== it.createdAt || it.photo || it.art || it.barcode) return false;
+      if (it.demo) return true;
+      const day = new Date(it.createdAt);
+      if (!Number.isFinite(day.getTime())) return false;
+      // 旧版示例没有专用 ID，仅列出字段和原始日期都吻合的未编辑记录。
+      const utc = day.toISOString().slice(0,10);
+      const shift = day.getTimezoneOffset() < 0 ? -1 : 0;
+      return [utc,addDays(utc,shift),localDate(day)].some(t => sampleRows(t).some(o =>
+        Object.entries(o).every(([k,v]) => it[k] === v)));
+    });
+    const meals = state.nutrition.filter(n=>String(n.id).startsWith('nt-seed-') &&
+      !n.photo && ['一杯牛奶 + 一个煮鸡蛋','西兰花炒虾仁、一碗米饭'].includes(n.raw));
+    if (!items.length && !meals.length) return toast('没有匹配的示例记录');
+    if (!confirm('将移除以下疑似示例记录，请核对：\n'+[...items.map(i=>i.name+' '+i.quantity+i.unit),...meals.map(n=>n.raw)].join('\n')+'\n建议先导出备份，确定移除吗？')) return;
+    await DB.commit([...items.map(i=>({store:'items',remove:i.id})),...meals.map(n=>({store:'nutrition',remove:n.id}))]);
+    state.items = await DB.getAllItems(); state.nutrition = await loadNutrition();
+    markCalDirty(); toast('已移除示例记录');
+  }
+  async function seedSample() {
+    for (const o of sampleRows(todayStr())) {
       if (state.items.some(x => x.name === o.name && x.category === o.category)) continue;
-      await DB.putItem(makeItem(Object.assign({ member: state.settings.member }, o)));
+      await DB.putItem(makeItem(Object.assign({ demo:true, member: state.settings.member }, o)));
     }
   }
   async function loadSample() {
@@ -2008,6 +2194,319 @@
     renderHome(); renderItems();
   }
   function markCalDirty() { if (state.settings.autoCal) calDirty = true; }
+
+  // 近七天以设备本地日历为准。仅统计记录中出现的来源，不换算重量。
+  function foodGroup(f) {
+    if (/鱼|虾|蟹|蛤|贝|牡蛎|生蚝|水产/.test(f)) return '水产';
+    if (/豆浆|豆腐|豆皮|腐竹|千张|豆苗/.test(f)) return '豆类';
+    if (/奶酪|牛奶|酸奶|奶粉/.test(f)) return '奶类';
+    const group = Nutri.DB[f]?.g;
+    return ({ 主食:'谷薯', 薯类:'谷薯', 蔬菜:'蔬菜', 水果:'水果', 肉蛋:'肉蛋', 坚果:'坚果',
+      豆奶:'豆类', 豆类:'豆类', 水产:'水产' })[group];
+  }
+  function weekData() {
+    const dates = Array.from({length:7}, (_,i) => addDays(todayStr(),i-6));
+    const rows = state.nutrition.filter(r => dates.includes(r.date));
+    const counts = new Map(), groups = new Map(), sources = new Map();
+    for (const row of rows) for (const food of row.foods || []) {
+      const group = foodGroup(food);
+      if (group) {
+        counts.set(food, (counts.get(food)||0)+1);
+        if (!groups.has(group)) groups.set(group,new Set());
+        groups.get(group).add(row.date);
+      }
+      for (const nutrient of Nutri.DB[food]?.n || []) {
+        if (!sources.has(nutrient)) sources.set(nutrient,new Set());
+        sources.get(nutrient).add(food);
+      }
+    }
+    return {dates,rows,counts,groups,sources};
+  }
+  function renderWeek() {
+    const {dates,rows,counts,groups,sources} = weekData();
+    const list = ['谷薯','蔬菜','水果','肉蛋','奶类','豆类','坚果','水产'];
+    const days = dates.map(date => {
+      const foods = [...new Set(rows.filter(r => r.date === date).flatMap(r => r.foods || []))];
+      return '<details><summary>' + date.slice(5) + ' · ' + (foods.length ? foods.length + ' 种记录' : '暂无食材') +
+        '</summary>' + escapeHtml(foods.join('、')) + '</details>';
+    });
+    $('week').innerHTML = '<h2>近七天 · ' + counts.size + ' 种主要食物</h2><p class="tip">各类食物的记录天数</p><div class="xm-chips">' +
+      list.map(g => '<span class="chip">' + g + ' ' + (groups.get(g)?.size || 0) + ' 天</span>').join('') +
+      '</div><details class="xm-panel"><summary>按天查看</summary>' + days.reverse().join('') + '</details>' +
+      '<details class="xm-panel"><summary>查看营养素来源</summary>' +
+      ([...sources].map(([key,set]) => '<details><summary>'+escapeHtml(key)+'</summary>'+escapeHtml([...set].join('、'))+'</details>').join('') || '本周暂无记录')+'</details>';
+    const frequent = [...counts].sort((a,b) => b[1]-a[1]).slice(0,6);
+    $('quick-foods').innerHTML = frequent.map(([name]) => '<button type="button" class="chip">'+escapeHtml(name)+'</button>').join('');
+    $('quick-foods').onclick = e => { if (e.target.matches('button')) openNutriSheet(null,e.target.textContent); };
+  }
+  function canUse(it,name) {
+    if (!name || !(it.quantity > 0) || statusOf(it).expired) return false;
+    const item = it.name.trim().toLowerCase();
+    if (item === name) return true;
+    const a = Nutri.parseFoods(item), b = Nutri.parseFoods(name);
+    if (name === '水果') return a.some(f => foodGroup(f) === '水果');
+    if (name === '青菜') return /青菜|生菜|白菜|菠菜|油麦菜|菜心/.test(item);
+    if (name === '鱼') return /鱼/.test(item) && !/鱼丸|鱼露|鱼油|鱿鱼/.test(item);
+    if (name === '虾') return /虾/.test(item) && !/虾皮|虾酱/.test(item);
+    if (name === '肉') return /猪肉|牛肉|鸡肉|羊肉|里脊|肉丝|瘦肉|五花肉/.test(item);
+    if (name === '葱') return /葱/.test(item) && !/洋葱/.test(item);
+    if (name === '蒜') return /蒜/.test(item) && !/蒜薹|蒜苔/.test(item);
+    if (a.length && b.length) return a.some(f => b.includes(f));
+    return name.length > 1 && item.includes(name);
+  }
+  function mealText(r) {
+    const names = recipeIngredientNames(r);
+    if (!names.length) return r.name;
+    // 内置食谱中有用于模糊查找的同义关键词，避免重复记录。
+    return names.join('、');
+  }
+  function lastCooked(r) {
+    return state.nutrition.filter(n => (n.recipeId === r.id || n.raw === r.name) && n.date <= todayStr())
+      .map(n => n.date).sort().pop();
+  }
+  function rankRecipes() {
+    const week = weekData();
+    return state.recipes.map(r => {
+      const names = recipeIngredientNames(r);
+      const inferred = !names.length;
+      if (inferred) names.push(...Nutri.parseFoods(r.name).filter(foodGroup));
+      const have = names.filter(n => fridgeHas(n));
+      const soon = state.items.find(it => statusOf(it).expiring && names.some(n => canUse(it,n)));
+      const previous = lastCooked(r);
+      const rare = Nutri.parseFoods(mealText(r)).map(foodGroup).find(g => g && (week.groups.get(g)?.size || 0) < 2);
+      const fresh = previous && previous >= addDays(todayStr(),-2);
+      const score = (soon ? 8 : 0) + (names.length ? 6*have.length/names.length : 0) +
+        (rare && week.rows.length ? 2 : 0) - (fresh ? 7 : 0);
+      const reason = [soon && soon.name+'临期', names.length && (inferred ? '按菜名匹配 '+have.length+' 种库存' : have.length === names.length ? '食材齐全' : '还差 '+(names.length-have.length)+' 种'),
+        rare && week.rows.length && rare+'近七天记录较少'].filter(Boolean).join(' · ');
+      return {r,score,reason,previous};
+    }).sort((a,b) => b.score-a.score);
+  }
+  function renderPlan() {
+    const picks = rankRecipes().slice(0,2);
+    const week = weekData();
+    const panel = $('home-plan');
+    panel.innerHTML = '<div class="card-block"><h2>今天吃什么 <button class="link-btn" id="pick-another">换一道</button></h2>' +
+      (picks.map(({r,reason},i) => '<button class="xm-pick" data-pick="'+i+'">'+dishArt(r,'thumb')+'<span><b>'+escapeHtml(r.name)+
+        '</b><small>'+escapeHtml(reason || '来自你的收藏')+'</small></span></button>').join('') || '<p>收藏菜谱后，这里会推荐下一餐。</p>') +
+      '<button class="link-btn" id="go-week">近七天 · '+week.counts.size+' 种主要食物 ›</button></div>';
+    panel.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => openRecipe(picks[b.dataset.pick].r.id));
+    $('pick-another').onclick = randomRecipe;
+    $('go-week').onclick = () => showView('nutrition');
+    const stock = new Map();
+    for (const item of state.items) {
+      if (!statusOf(item).expired && item.quantity > 0) stock.set(item.name,true);
+    }
+    const buy = [...new Set(state.events.filter(e=>e.type==='consume' && e.date>=addDays(todayStr(),-30))
+      .map(e=>e.itemName))].filter(name=>!stock.has(name) && !state.shopping.some(s=>s.name===name)).slice(0,5);
+    if (buy.length) {
+      const section = document.createElement('div');
+      section.className = 'card-block';
+      section.innerHTML = '<h2>最近用完 · 点击加入待购</h2><div class="xm-chips">'+buy.map(name=>'<button class="chip">'+escapeHtml(name)+'</button>').join('')+'</div>';
+      section.querySelectorAll('button').forEach((button,i)=>button.onclick = async () => {
+        button.disabled = true;
+        await DB.putShopping({id:'sh-'+Date.now(),name:buy[i],qty:1,done:false});
+        state.shopping = await DB.getAllShopping(); renderHome();
+      });
+      panel.append(section);
+    }
+    renderBackupHint();
+  }
+  let previousPick = '';
+  function randomRecipe() {
+    const all = rankRecipes();
+    if (!all.length) return toast('请先收藏菜谱');
+    const pool = all.filter(x => x.r.id !== previousPick && (!x.previous || x.previous < addDays(todayStr(),-2)));
+    const choices = pool.length ? pool : all;
+    const picked = choices[Math.floor(Math.random()*Math.min(5,choices.length))].r;
+    previousPick = picked.id;
+    openRecipe(picked.id);
+  }
+  let mealRecipeId = '', savingMeal = false;
+  function prepareMeal(recipe, id) {
+    mealRecipeId = recipe?.id || state.nutrition.find(n => n.id === id)?.recipeId || '';
+    const box = $('meal-stock');
+    box.innerHTML = '';
+    if (!recipe) return;
+    const names = recipeIngredientNames(recipe);
+    const matches = state.items.filter(it => names.some(n => canUse(it,n)))
+      .sort((a,b) => (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
+    if (!matches.length) return;
+    box.innerHTML = '<p class="tip">同步扣库存（可选，每个勾选批次减 1 个库存单位）</p>' +
+      matches.map(it => '<label><input type="checkbox" data-use="'+escapeHtml(it.id)+'"> ' +
+        escapeHtml(it.name+' · 剩 '+it.quantity+it.unit+' · '+(statusOf(it).eff || it.location || '无日期')) + '</label>').join('');
+  }
+  async function saveMeal(rec) {
+    if (savingMeal) return false;
+    savingMeal = true;
+    try {
+      rec.recipeId = mealRecipeId;
+      const changes = [{store:'nutrition',put:rec}];
+      for (const input of $('meal-stock').querySelectorAll('[data-use]:checked')) {
+        const it = state.items.find(i => i.id === input.dataset.use);
+        if (!it || it.quantity <= 0 || statusOf(it).expired) continue;
+        changes.push({store:'items',put:{...it,quantity:Math.max(0,it.quantity-1),updatedAt:Date.now()}});
+        changes.push({store:'events',put:{id:rec.id+'-'+it.id,type:'consume',itemName:it.name,category:it.category,date:rec.date}});
+      }
+      await DB.commit(changes);
+      $('meal-stock').innerHTML = '';
+      if (changes.length > 1) {
+        state.items = await DB.getAllItems();
+        state.events = await DB.getAllEvents();
+        markCalDirty();
+      }
+      return true;
+    } catch { toast('保存失败，请检查存储空间'); return false; }
+    finally { savingMeal = false; }
+  }
+
+  // 用户词典、分类与位置跟随备份迁移，内置配置始终保留。
+  let builtins;
+  function applyPersonal() {
+    builtins ||= {categories:[...KB.categories],locations:[...KB.locations]};
+    const p = state.settings.personal;
+    Nutri.setAliases(p.aliases);
+    KB.categories.splice(0,KB.categories.length,...builtins.categories);
+    for (const c of p.categories) {
+      if (!KB.categories.some(x=>x.id===c.id)) KB.categories.splice(KB.categories.length-1,0,c);
+    }
+    KB.locations.splice(0,KB.locations.length,...new Set([...builtins.locations,...p.locations]));
+  }
+  function persistPersonal() { return saveSetting('personal',state.settings.personal); }
+  function updateChoices() {
+    applyPersonal();
+    buildCategoryFilter(); buildCatSelect(); buildLocationSelect();
+    $('filter-cat').value = state.filter.cat;
+    $('batch-category').innerHTML = '<option value="">不修改分类</option>' + $('item-cat').innerHTML;
+    const p = state.settings.personal;
+    $('custom-list').textContent = [...p.categories.map(c=>c.icon+c.id),...p.locations].join(' · ');
+  }
+  function renderAliases() {
+    const aliases = state.settings.personal.aliases;
+    $('alias-list').innerHTML = aliases.map(([from,to],i) =>
+      '<button class="link-btn" type="button" data-forget="'+i+'">'+escapeHtml(from+' → '+to)+' ×</button>').join('');
+    $('alias-list').onclick = async e => {
+      const i = e.target.dataset.forget;
+      if (i == null) return;
+      aliases.splice(Number(i),1);
+      await updateAliases();
+    };
+  }
+  async function updateAliases() {
+    await persistPersonal();
+    applyPersonal();
+    state.nutrition = await loadNutrition();
+    renderAliases(); renderNutrition(); previewNutriFoods();
+  }
+  function refreshAfterMeal() {
+    const view = document.querySelector('.view.active')?.id;
+    if (view === 'view-home') renderHome();
+    else if (view === 'view-recipes') renderRecipes();
+    else renderNutrition();
+  }
+  async function finishItem(id) {
+    const it = state.items.find(x=>x.id===id);
+    if (!it || !confirm('将这一批「'+it.name+'」记为用完？')) return;
+    await DB.commit([{store:'items',put:{...it,quantity:0,updatedAt:Date.now()}},
+      {store:'events',put:{id:'use-'+Date.now(),type:'consume',date:todayStr(),itemName:it.name,category:it.category}}]);
+    state.items = await DB.getAllItems(); state.events = await DB.getAllEvents();
+    markCalDirty(); renderItems();
+    toast('已用完，可加入待购');
+  }
+
+  function renderBackupHint() {
+    const button = $('backup-hint');
+    const last = state.settings.personal.backup;
+    button.hidden = !!last && daysLeft(last) > -30 || !(state.items.length || state.nutrition.length || state.recipes.some(r=>!r.builtin));
+    button.textContent = last ? '上次备份 '+last+' · 导出最新备份' : '将记录和照片备份到本机 ›';
+  }
+  function bindHousehold() {
+    updateChoices();
+    $('backup-hint').onclick = exportData;
+    $('shuffle').onclick = randomRecipe;
+    $('food-options').innerHTML = Object.keys(Nutri.DB).map(f => '<option value="'+escapeHtml(f)+'"></option>').join('');
+    $('alias-save').onclick = async () => {
+      const from = $('alias-input').value.trim(), to = $('alias-target').value.trim();
+      if (!from || /[、，,；;\s]/.test(from) || !Object.hasOwn(Nutri.DB,to)) return toast('填写一个名称，并选择营养库中的食物');
+      const p = state.settings.personal;
+      p.aliases = p.aliases.filter(([x]) => x !== from);
+      p.aliases.push([from,to]);
+      await updateAliases();
+      $('alias-input').value = $('alias-target').value = '';
+      toast('已记住该名称');
+    };
+    $('custom-save').onclick = async () => {
+      const p = state.settings.personal;
+      const id = $('custom-name').value.trim(), loc = $('custom-location').value.trim();
+      if (!id && !loc) return toast('请填写分类或位置');
+      if (id && (id === '全部' || KB.categories.some(c => c.id === id))) return toast('分类已经存在');
+      if (id) p.categories.push({id, icon:$('custom-icon').value.trim() || '📦',loc,shelf:null});
+      if (loc && !KB.locations.includes(loc)) p.locations.push(loc);
+      await persistPersonal(); updateChoices();
+      $('custom-name').value = $('custom-location').value = $('custom-icon').value = '';
+      toast('已添加');
+    };
+    $('batch-all').onclick = () => {
+      const choices = [...document.querySelectorAll('.batch-check')];
+      const select = choices.some(c=>!c.checked);
+      choices.forEach(c=>c.checked=select);
+    };
+    $('batch-update').onclick = () => changeBatch(false);
+    $('batch-delete').onclick = () => changeBatch(true);
+  }
+  async function changeBatch(remove) {
+    const ids = [...document.querySelectorAll('.batch-check:checked')].map(c=>c.value);
+    if (!ids.length) return toast('请先选择批次');
+    if (remove) {
+      if (!confirm('删除选中的 '+ids.length+' 个批次？')) return;
+      await removeRecords('items',ids);
+    } else {
+      const loc = $('batch-location').value.trim(), cat = $('batch-category').value;
+      if (!loc && !cat) return toast('请填写位置或选择分类');
+      await DB.commit(state.items.filter(it=>ids.includes(it.id)).map(it=>({store:'items',put:{
+        ...it,location:loc || it.location,category:cat || it.category,updatedAt:Date.now()}})));
+      $('batch-location').value = $('batch-category').value = '';
+    }
+    state.items = await DB.getAllItems(); markCalDirty(); renderItems();
+  }
+  async function stockPurchase(button) {
+    const purchase = state.shopping.find(it=>it.id === button.dataset.stock);
+    if (!purchase || button.disabled) return;
+    button.disabled = true;
+    const category = purchase.cat || KB.classifyByName(purchase.name);
+    const item = makeItem({name:purchase.name,quantity:Number(purchase.qty)||1,category,location:KB.categoryById(category).loc});
+    try {
+      await DB.commit([{store:'items',add:item},{store:'shopping',remove:purchase.id}]);
+      state.items = await DB.getAllItems(); state.shopping = await DB.getAllShopping();
+      renderShopping(); toast('已作为新批次入库，可在物品页补日期');
+    } finally { button.disabled = false; }
+  }
+  let undoTimer;
+  async function removeRecords(store,ids,waste) {
+    const old = state[store].filter(r=>ids.includes(r.id));
+    const changes = ids.map(remove=>({store,remove}));
+    if (waste) changes.push({store:'events',put:waste});
+    await DB.commit(changes);
+    const button = $('undo-delete');
+    clearTimeout(undoTimer);
+    button.hidden = false;
+    button.textContent = '已删除 '+old.length+' 条 · 撤销';
+    button.onclick = async () => {
+      button.hidden = true;
+      try {
+        const restore = old.map(add=>({store,add}));
+        if (waste) restore.push({store:'events',remove:waste.id});
+        await DB.commit(restore);
+        if (waste) state.events = await DB.getAllEvents();
+        state[store] = await ({items:DB.getAllItems,recipes:DB.getAllRecipes,nutrition:loadNutrition,shopping:DB.getAllShopping})[store]();
+        if (store === 'items') markCalDirty();
+        showView(document.querySelector('.view.active').id.slice(5));
+        if ($('sheet-nutri-manage').classList.contains('show')) renderNutriManage();
+        toast('已恢复');
+      } catch { toast('无法恢复，请检查是否已存在'); }
+    };
+    undoTimer = setTimeout(()=>{ button.hidden = true; button.onclick = null; },10000);
+  }
 
   // ---------- 启动 ----------
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -86,7 +86,26 @@ window.DB = (function () {
   function deleteNutrition(id) { return store(S.nutrition, 'readwrite').then(s => done(s.delete(id))); }
   function clearNutrition() { return store(S.nutrition, 'readwrite').then(s => done(s.clear())); }
 
-  return { open, putItem, getAllItems, deleteItem, clearItems,
+  // 跨表修改在同一事务中提交，避免只记餐却未扣库存，或购物入库一半。
+  async function commit(changes) {
+    if (!changes.length) return;
+    const db = await open();
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction([...new Set(changes.map(c => S[c.store]))], 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error || Error('写入失败'));
+      try {
+        for (const c of changes) {
+          const target = tx.objectStore(S[c.store]);
+          if (c.put) target.put(c.put);
+          else if (c.add) target.add(c.add);
+          else target.delete(c.remove);
+        }
+      } catch (err) { tx.abort(); reject(err); }
+    });
+  }
+
+  return { commit, open, putItem, getAllItems, deleteItem, clearItems,
     putShopping, getAllShopping, deleteShopping, clearShopping,
     putSetting, getSetting, putEvent, getAllEvents, clearEvents,
     putRecipe, getAllRecipes, getRecipe, deleteRecipe, clearRecipes,

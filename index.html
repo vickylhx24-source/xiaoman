@@ -37,6 +37,8 @@
         <div class="hero-summary" id="hero-summary">今天一切正常，囤货无忧 ✓</div>
       </div>
 
+      <div id="home-plan"></div>
+      <button id="backup-hint" class="link-btn" hidden></button>
       <!-- 概览 KPI -->
       <div class="grid2">
         <div class="kpi clickable" data-jump="total"><span class="kpi-ico">📦</span><b id="stat-total">0</b><span>物品总数</span></div>
@@ -78,6 +80,13 @@
         <input id="search-q" type="search" placeholder="搜索名称…">
       </div>
       <div id="status-chips" class="chips-row"></div>
+      <details id="batch-tools" class="xm-panel"><summary>批量管理</summary>
+        <button id="batch-all" class="link-btn">全选当前列表</button>
+        <input id="batch-location" list="loc-list" placeholder="新位置（选填）">
+        <select id="batch-category"></select>
+        <button id="batch-update" class="link-btn">应用修改</button>
+        <button id="batch-delete" class="link-btn">删除选中</button>
+      </details>
       <div id="items-list" class="list"></div>
     </section>
 
@@ -118,7 +127,7 @@
         <button class="seg-btn active" data-seg="recommend">🍳 推荐</button>
         <button class="seg-btn" data-seg="mine">📚 我的收藏</button>
       </div>
-      <div id="rec-seg-recommend">
+      <div id="rec-seg-recommend"><button id="shuffle" class="block-btn outline">今天吃什么 · 随机选一道</button>
         <div class="card-block">
           <h2>⏰ 临期优先（按紧急度）</h2>
           <div id="rec-urgent-list" class="list"></div>
@@ -130,7 +139,7 @@
       </div>
       <div id="rec-seg-mine" style="display:none">
         <h2>🍽️ 全部菜谱</h2>
-        <input id="rec-search" class="rec-search" type="search" placeholder="🔍 搜索菜名 / 食材…">
+        <input id="rec-search" class="rec-search" type="search" placeholder="🔍 搜索菜名 / 食材 / 标签…">
         <button id="btn-add-recipe" class="block-btn">＋ 新增 / 从链接保存菜谱</button>
         <div class="seg small scroll" id="rec-mine-cat"></div>
         <div id="rec-mine-grid" class="rec-grid"></div>
@@ -140,6 +149,7 @@
     <!-- 营养 -->
     <section id="view-nutrition" class="view">
       <button id="btn-add-meal" class="block-btn primary">＋ 记录一餐</button>
+      <div id="quick-foods" class="xm-chips"></div>
       <button id="btn-manage-meal" class="link-btn">🗂️ 管理饮食记录</button>
       <div class="card-block nutri-summary">
         <div class="nutri-score"><b id="nutri-score">—</b><span id="nutri-score-label">营养来源覆盖率</span></div>
@@ -150,6 +160,7 @@
         </div>
       </div>
       <div class="card-block">
+        <div id="week"></div>
         <h2>📊 今日营养进度</h2>
         <div class="seg small" id="nutri-prog-seg">
           <button class="seg-btn active" data-cat="维生素">维生素</button>
@@ -194,14 +205,22 @@
       </div>
       <div class="card-block">
         <h2>数据</h2>
+        <details class="xm-panel"><summary>自定义分类与位置</summary>
+          <input id="custom-name" maxlength="16" placeholder="分类名，例如 数码">
+          <input id="custom-icon" maxlength="6" placeholder="图标，例如 🎧">
+          <input id="custom-location" maxlength="24" placeholder="常用位置或分类默认位置">
+          <button id="custom-save" class="link-btn">添加</button>
+          <div id="custom-list" class="tip"></div>
+        </details>
         <button id="btn-export" class="block-btn">⬇️ 导出备份(JSON)</button>
         <label class="block-btn outline">⬆️ 导入备份
           <input id="file-import" type="file" accept="application/json" hidden></label>
+        <button id="clear-samples" class="link-btn">移除旧版示例记录</button>
         <button id="btn-sample" class="block-btn">✨ 加载示例数据</button>
         <button id="btn-cal" class="block-btn outline">📅 导出到期日到日历(.ics)</button>
         <button id="btn-stats" class="block-btn outline">📊 打开统计</button>
         <button id="btn-test-notify" class="block-btn outline">🔔 测试通知</button>
-        <button id="btn-clear-all" class="block-btn danger">🗑️ 清空全部数据</button>
+        <button id="btn-clear-all" class="block-btn danger">🗑️ 清空库存、待购、统计和饮食记录</button>
       </div>
       <div class="card-block">
         <h2>🥗 营养目标</h2>
@@ -255,6 +274,7 @@
       </div>
       <div class="two"><label>分类<select id="item-cat"></select></label>
         <label>使用者<select id="item-member"></select></label></div>
+      <label>预计用完日期（选填）<input id="item-finish" type="date"></label>
       <label>存放位置<input id="item-loc" list="loc-list" placeholder="如：冰箱-冷藏室"><datalist id="loc-list"></datalist></label>
       <div class="two">
         <label>数量<input id="item-qty" type="number" min="0" step="0.5" value="1"></label>
@@ -317,12 +337,17 @@
   <div id="sheet-recipe-edit" class="sheet">
     <div class="sheet-head"><h2 id="recipe-edit-title">保存菜谱</h2><button id="recipe-edit-cancel" class="x">✕</button></div>
     <form id="recipe-edit-form" class="sheet-body">
-      <label>菜名 *<input id="r-name" required placeholder="如：奶香烤吐司"></label>
+      <button type="button" id="original-title" class="link-btn" hidden></button><label>菜名 *<input id="r-name" required placeholder="如：奶香烤吐司"></label>
       <label>来源链接<input id="r-source" placeholder="小红书/抖音链接（选填）"></label>
       <label>食材（每行一个，可带用量）<textarea id="r-ing" rows="4" placeholder="鸡蛋 2个&#10;牛奶 100ml&#10;吐司 2片"></textarea></label>
       <label>步骤（每行一步）<textarea id="r-steps" rows="5" placeholder="1. 吐司抹牛奶&#10;2. 烤箱180度10分钟"></textarea></label>
       <label>标签（逗号分隔，选填）<input id="r-tags" placeholder="早餐,烘焙"></label>
       <label>分类（默认自动，也可手动调整）<select id="r-cat"></select></label>
+      <details id="dish-library" class="xm-panel">
+        <summary>选择菜品封面</summary>
+        <input id="dish-query" type="search" placeholder="搜索 200 道菜名" aria-label="搜索菜品插画">
+        <div id="dish-choices"></div>
+      </details>
       <div id="r-fallback" class="tip"></div>
       <p id="r-import-note" class="tip" hidden></p>
       <label>图片（可多选，也可直接粘贴截图）<input id="r-imgs" type="file" accept="image/*" multiple></label>
@@ -343,6 +368,8 @@
       <div id="r-link-result" class="tip" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
       <label>补充截图（选填，支持粘贴或多选）<input id="r-share-files" type="file" accept="image/*" multiple></label>
       <div id="r-share-count" class="tip" aria-live="polite"></div>
+      <button id="read-screenshot" class="link-btn" type="button">识别截图文字（本机处理）</button>
+      <p class="tip" id="ocr-state" role="status"></p>
       <button id="r-fetch" type="submit" class="block-btn primary">获取菜谱</button>
       <hr class="sep">
       <label>智能提取：粘贴笔记正文（自动识别食材与步骤）<textarea id="r-paste" rows="6" placeholder="把小红书笔记里的文字复制到这里…"></textarea></label>
@@ -373,6 +400,14 @@
         <button type="button" id="nutri-parse" class="block-btn outline small">✨ 解析并记录</button>
       </div>
       <input type="file" id="nutri-file" accept="image/*" capture="environment" hidden>
+      <div id="meal-stock"></div>
+      <details class="xm-panel"><summary>记住食物别名</summary>
+        <input id="alias-input" placeholder="例如：妈妈牌豆乳" maxlength="32">
+        <input id="alias-target" list="food-options" placeholder="关联到营养库，例如：豆浆">
+        <datalist id="food-options"></datalist>
+        <button id="alias-save" class="link-btn" type="button">保存关联</button>
+        <div id="alias-list"></div>
+      </details>
       <div id="nutri-preview" class="nutri-preview"></div>
       <img id="nutri-photo-preview" class="photo-preview" alt="照片" style="display:none">
       <div class="sheet-actions">
@@ -388,6 +423,7 @@
     <div class="sheet-body" id="nutri-manage-list"></div>
   </div>
 
+  <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
   <script src="./js/knowledge.js"></script>

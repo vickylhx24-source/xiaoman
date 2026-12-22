@@ -856,6 +856,56 @@
     return categoryArt(label === '其他' ? '菜肴' : label, cls);
   }
 
+  // dishes.png 每行五格。每条规则中的关键词组需要同时出现，顺序不限。
+  const beef = /牛肉|肥牛|牛腩|牛柳|牛里脊|牛小排/;
+  const dishRules = [
+    ['烧烤牛肉', beef, /烧烤|炭烤|炭火|烤肉|烤牛|烤肥牛|烤箱|烤盘|BBQ/i],
+    ['牛肉串', /牛肉串|牛串|牛肉.{0,4}串串|串烤牛肉/],
+    ['番茄牛腩', beef, /番茄|西红柿/],
+    ['土豆烧牛肉', beef, /土豆|马铃薯|洋芋/],
+    ['青椒牛肉', beef, /青椒|尖椒|青辣椒/],
+    ['煎牛排', /牛排|牛扒/],
+    ['黑椒牛肉', beef, /黑椒|黑胡椒/],
+    ['牛肉面', /牛肉面|牛腩面|牛肉拉面|牛肉汤面|牛肉拌面|牛肉粉丝面/],
+    ['水煮牛肉', beef, /水煮|麻辣烫/],
+    ['肥牛饭', /肥牛饭|牛肉饭|牛丼|肥牛盖饭|牛肉盖饭/],
+    ['烤鸡翅', /鸡翅|翅中|翅根/, /烤|空气炸锅|奥尔良/],
+    ['香煎鸡胸', /鸡胸|鸡脯/, /煎|烤|空气炸锅/],
+    ['宫保鸡丁', /宫保鸡|宫爆鸡/],
+    ['白切鸡', /白切鸡|白斩鸡/],
+    ['香菇炖鸡', /香菇|蘑菇/, /炖鸡|焖鸡|烧鸡|鸡肉|鸡块|鸡腿/],
+    ['红烧肉', /红烧肉|红烧五花肉|东坡肉/],
+    ['糖醋排骨', /糖醋|酸甜/, /排骨|小排|肋排/],
+    ['竹笋炒肉', /竹笋|春笋|冬笋|笋片|笋丝|鲜笋/, /炒肉|肉丝|肉片|瘦肉|猪肉/],
+    ['清蒸鱼', /清蒸|豉油蒸/, /鱼/],
+    ['蒜蓉虾', /蒜蓉|蒜香|蒜泥/, /虾/],
+    ['番茄炒蛋', /番茄|西红柿/, /炒蛋|炒鸡蛋|鸡蛋炒/],
+    ['蛋炒饭', /蛋炒饭|鸡蛋炒米饭|黄金炒饭/],
+    ['麻婆豆腐', /麻婆豆腐/],
+    ['西兰花炒虾仁', /西兰花|西蓝花/, /虾/],
+    ['蒸蛋羹', /蒸蛋|蒸水蛋|蒸鸡蛋|鸡蛋羹|水蛋/]
+  ];
+  // 具体菜名优先，例如“烧烤牛肉串”应选串而非烤肉片。
+  const dishOrder = [1,7,9,8,5,0,6,2,3,4,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24];
+  function matchDish(recipe) {
+    const name = (recipe.name || '').replace(/\s+/g, '');
+    const texts = [name, recipe.shareTitle, [name, ...recipeIngredientNames(recipe)].join(' ')];
+    for (const text of texts) {
+      if (!text) continue;
+      for (const index of dishOrder) {
+        const [label, ...patterns] = dishRules[index];
+        if (patterns.every(pattern => pattern.test(text))) return { label, index };
+      }
+    }
+    return null;
+  }
+  function dishArt(recipe, cls, dish = matchDish(recipe)) {
+    if (!dish) return recipeArt(recipeGroup(recipe), cls);
+    const x = (dish.index % 5) * 25;
+    const y = [1.5,26.5,50.5,74.5,98.5][Math.floor(dish.index / 5)];
+    return `<span class="category-art ${cls}" role="img" aria-label="${dish.label}插画"><span style="background-position:${x}% ${y}%" class="dish-art"></span></span>`;
+  }
+
   function recipeGroup(r) {
     if (r && r.category) return r.category; // 手动指定的分类优先
     const names = recipeIngredientNames(r);
@@ -895,7 +945,7 @@
     const meta = (r.matchNames && r.matchNames.length) ? '用掉临期：' + escapeHtml(r.matchNames.join('、')) : '需要：' + escapeHtml((r.needs || recipeIngredientNames(r)).join('、'));
     const badges = badge ? '<div class="badges">' + badge + '</div>' : '';
     return `<div class="recipe" data-recipe="${r.id}">
-      ${r.ico ? `<div class="recipe-ico">${r.ico}</div>` : recipeArt(recipeGroup(r), "recipe-ico")}
+      ${r.ico ? `<div class="recipe-ico">${r.ico}</div>` : dishArt(r, "recipe-ico")}
       <div class="recipe-body"><div class="recipe-name">${escapeHtml(r.name)}</div><div class="recipe-meta">${meta}</div></div>
       ${badges}<span class="recipe-go">做法 ›</span></div>`;
   }
@@ -934,9 +984,17 @@
     const grid = $('rec-mine-grid');
     if (list.length) {
       grid.innerHTML = list.map(r => {
-        const cover = (r.images && r.images.length) ? `<img src="${r.images[0]}" alt="">` : recipeArt(recipeGroup(r), 'rec-cover');
+        const cover = (r.images && r.images.length) ? `<img src="${escapeHtml(r.images[0])}" alt="">` : dishArt(r, 'rec-cover');
         return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))}</div></div>`;
       }).join('');
+      // 历史收藏的外链可能过期，封面加载失败时也使用菜品插画。
+      grid.querySelectorAll('.rec-card').forEach((card, i) => {
+        const image = card.querySelector('img');
+        if (!image) return;
+        const fallback = () => { image.outerHTML = dishArt(list[i], 'rec-cover'); };
+        if (image.complete && !image.naturalWidth) fallback();
+        else image.addEventListener('error', fallback, { once: true });
+      });
     } else grid.innerHTML = '<p class="empty">这个分类下还没有菜谱</p>';
   }
 
@@ -946,7 +1004,7 @@
     const r = state.recipes.find(x => x.id === id);
     if (!r) return;
     currentRecipe = r;
-    $('recipe-title').innerHTML = (r.ico ? escapeHtml(r.ico) : recipeArt(recipeGroup(r), 'group-icon')) + ' ' + escapeHtml(r.name);
+    $('recipe-title').innerHTML = (r.ico ? escapeHtml(r.ico) : dishArt(r, 'group-icon')) + ' ' + escapeHtml(r.name);
     let html = '';
     if (r.images && r.images.length) {
       html += '<div class="rec-imgs">' + r.images.map((src, i) => `<img src="${src}" alt="" data-img-idx="${i}">`).join('') + '</div>';
@@ -1012,6 +1070,7 @@
   function openRecipeEdit(id) {
     const f = $('recipe-edit-form');
     $('r-import-note').hidden = true;
+    f.dataset.shareTitle = '';
     f.reset();
     editImages = [];
     $('r-img-preview').innerHTML = '';
@@ -1020,6 +1079,7 @@
       if (!r) return;
       $('recipe-edit-title').textContent = '编辑菜谱';
       $('r-name').value = r.name;
+      f.dataset.shareTitle = r.shareTitle || '';
       $('r-source').value = r.source || '';
       $('r-ing').value = (r.ingredients || []).join('\n');
       $('r-steps').value = (r.steps || []).join('\n');
@@ -1052,9 +1112,11 @@
   }
   function renderRecipeFallback() {
     const cat = $('r-cat').value;
-    const group = recipeGroup({ name: $('r-name').value, category: cat === 'auto' ? '' : cat,
-      ingredients: $('r-ing').value.split('\n') });
-    $('r-fallback').innerHTML = editImages.length ? '' : recipeArt(group, 'thumb') + ' ' + escapeHtml(groupLabel(group));
+    const recipe = { name: $('r-name').value, category: cat === 'auto' ? '' : cat,
+      shareTitle: $('recipe-edit-form').dataset.shareTitle, ingredients: $('r-ing').value.split('\n') };
+    const dish = matchDish(recipe);
+    const label = dish?.label || groupLabel(recipeGroup(recipe));
+    $('r-fallback').innerHTML = editImages.length ? '' : dishArt(recipe, 'thumb', dish) + ' ' + escapeHtml(label) + ' · 插画封面';
   }
   function renderEditImages() {
     renderRecipeFallback();
@@ -1078,6 +1140,7 @@
     const rec = {
       id: id || ('rc-' + Date.now() + Math.random().toString(36).slice(2, 6)),
       name, source, ingredients, steps, tags, images: editImages.slice(),
+      shareTitle: $('recipe-edit-form').dataset.shareTitle || '',
       category: cat && cat !== 'auto' ? cat : '',
       createdAt: Date.now(), updatedAt: Date.now()
     };
@@ -1173,13 +1236,14 @@
     showSheet('sheet-recipe-link', false);
     openRecipeEdit(null);
     $('r-name').value = data.title || title;
+    $('recipe-edit-form').dataset.shareTitle = title;
     $('r-source').value = url;
     $('r-ing').value = (!body && data.ingredients?.length ? data.ingredients : parsed.ing).join('\n');
     $('r-steps').value = (!body && data.steps?.length ? data.steps : parsed.steps).join('\n');
     editImages = images;
     renderEditImages();
     $('r-import-note').textContent = images.length ? '已导入 ' + images.length + ' 张图片' + (message.includes('部分图片') ? '，' + message : '') :
-      [message, '先用分类插画，可粘贴截图或从相册补图。'].filter(Boolean).join('。');
+      [message, '已自动匹配插画，可粘贴截图或从相册补图。'].filter(Boolean).join('。');
     $('r-import-note').hidden = false;
   }
   async function fetchFromProxy(proxy, url) {

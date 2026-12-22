@@ -370,3 +370,5 @@ body {
 #art-grid strong { grid-column: 1 / -1; padding: 6px 0; }
 #art-grid button { display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 12px; padding: 5px 0; color: inherit; }
 #art-grid button[aria-pressed=true], #art-grid button:hover { border-color: var(--primary); background: #e6f4ea; }
+
+.category-art > .dish-art { width: 90%; height: 90%; background-image: url('./dishes.png'); background-size: 500% auto; }

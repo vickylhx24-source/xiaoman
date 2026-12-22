@@ -1,10 +1,10 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v7';
+const CACHE = 'item-keeper-v8';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
   './manifest.webmanifest', './icon.svg', './categories.png', './daily.png', './wardrobe.png',
-  './veg.png', './fruit.png', './protein.png', './pantry.png', './care.png', './home.png', './tools.png'
+  './veg.png', './fruit.png', './protein.png', './pantry.png', './care.png', './home.png', './tools.png', './dishes.png'
 ];
 
 self.addEventListener('install', (e) => {

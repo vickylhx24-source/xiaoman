@@ -596,7 +596,7 @@
     if (s.stockLow) badges += '<span class="badge yellow">库存不足</span>';
     if (s.opened) badges += '<span class="badge gray">已开封</span>';
     const expLine = s.eff ? `到期/开封后：${fmtDate(s.eff)}${s.expiryDays != null ? `（${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}）` : ''}` : '未设到期';
-    const photo = it.photo ? `<img class="thumb" src="${it.photo}" alt="">` : categoryArt(cat.id, 'thumb');
+    const photo = it.photo ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id);
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
     return `<div class="card pri-${s.primary}">
@@ -758,6 +758,13 @@
     猪肉类:[126,1119,250], 其他肉荤:[388,1119,264,228], 饮品:[626,1119,190,240],
     蔬菜:[859,1119,268,246], 菜肴:[1123,1119,252]
   };
+  function itemThumbnail(name, category) {
+    const art = KB.itemIllustration(name);
+    if (!art) return categoryArt(category, 'thumb');
+    const x = (art.index % 5) * 25;
+    const y = [1.4, 26.4, 51, 75.8, 100][Math.floor(art.index / 5)];
+    return `<span aria-hidden="true" class="category-art thumb item-${art.sheet}"><span style="background-position:${x}% ${y}%"></span></span>`;
+  }
   function categoryArt(name, cls) {
     const [x,y,w,h=w] = Object.hasOwn(artFrames,name) ? artFrames[name] : artFrames.其他;
     const side = Math.max(w,h);

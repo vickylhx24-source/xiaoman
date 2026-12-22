@@ -55,7 +55,41 @@ window.KB = (function () {
     '美妆': ['护肤', '化妆', '唇', '面膜', '香水']
   };
 
+  // 每行对应图集中的五格。先匹配具体名称，避免洗衣液、衣架等被当作衣服。
+  const itemSheets = {
+    daily: [
+      /牙刷/, /牙膏/, /牙线/, /漱口水|漱口液/, /剃须刀|刮胡刀|剃毛刀/,
+      /洗发水|洗发露|洗发液|洗头膏|洗发膏|洗头水|护发素/, /沐浴|浴液|洗手液/, /肥皂|香皂|洗衣皂|手工皂/, /梳子|发梳|木梳|气垫梳/, /毛巾|浴巾|方巾/,
+      /抽纸|面巾纸|餐巾纸|手帕纸/, /卷纸|卷筒纸|卫生纸|厕纸|卷筒卫生纸/, /湿巾|湿纸巾|湿卫生纸|湿厕纸|湿手帕/, /卫生巾|护垫|姨妈巾|安睡裤/, /棉签|棉棒/,
+      /洗衣液|洗衣粉|洗衣凝珠|柔顺剂|衣物清洁剂/, /洗洁精|洗碗液|洗涤灵|餐具洗涤剂/, /百洁布|洗碗海绵|海绵擦|洗碗棉/, /橡胶手套|乳胶手套|清洁手套|家务手套|洗碗手套|一次性手套/, /垃圾袋/,
+      /扫把|扫帚|笤帚/, /拖把|拖布/, /马桶刷|厕所刷/, /抹布|擦桌布|清洁布|洗碗布/, /电池/
+    ],
+    wardrobe: [
+      /t恤|短袖(?!衬)|体恤衫|汗衫|上衣|衣服|衣裳/, /衬衫|衬衣/, /毛衣|针织衫|羊毛衫|羊绒衫/, /羽绒服|棉服|棉衣|外套|夹克|大衣/, /卫衣|帽衫/,
+      /牛仔裤|长裤|休闲裤|运动裤|西裤|裤子/, /短裤|中裤|牛仔短裤/, /半身裙|短裙|裙子|百褶裙/, /连衣裙|长裙|吊带裙/, /睡衣|睡裤|家居服/,
+      /袜/, /内裤|底裤/, /内衣|文胸|胸罩/, /运动鞋|跑鞋|球鞋|板鞋|鞋子|帆布鞋|休闲鞋/, /拖鞋|凉拖/,
+      /帽子|棒球帽|鸭舌帽|遮阳帽/, /围巾|围脖/, /手套/, /背包|双肩包|书包/, /雨伞|遮阳伞|折叠伞|太阳伞|^伞$/,
+      /枕头|枕芯|枕套|乳胶枕/, /被子|棉被|被芯|被套|羽绒被|空调被|毛毯|毯子/, /衣架|衣撑|衣挂/, /床单|床笠|床垫|床罩/, /闹钟|闹铃/
+    ]
+  };
+  function itemIllustration(name) {
+    const text = (name || '').toLowerCase().replace(/\s+/g, '');
+    if (!text) return null;
+    let best = null, length = 0;
+    for (const [sheet, patterns] of Object.entries(itemSheets)) {
+      patterns.forEach((pattern, index) => {
+        const match = text.match(pattern);
+        if (match && match[0].length > length) {
+          best = { sheet, index };
+          length = match[0].length;
+        }
+      });
+    }
+    return best;
+  }
+
   function classifyByName(name) {
+    if (itemIllustration(name)) return '日用品';
     if (!name) return '其他';
     const n = name.toLowerCase();
     for (const cat in classifyHints) {
@@ -77,5 +111,5 @@ window.KB = (function () {
     return categories.find(c => c.id === id) || categories[categories.length - 1];
   }
 
-  return { categories, afterOpen, units, locations, classifyByName, suggestAfterOpen, categoryById };
+  return { categories, afterOpen, units, locations, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
 })();

@@ -356,3 +356,7 @@ body {
 }
 .category-art > span { background: url('./categories.png') no-repeat; }
 .group-icon { width: 26px; height: 26px; margin-right: 5px; border-radius: 7px; }
+
+.item-daily > span, .item-wardrobe > span { width: 90%; height: 90%; background-size: 500% auto; }
+.item-daily > span { background-image: url('./daily.png'); }
+.item-wardrobe > span { background-image: url('./wardrobe.png'); }

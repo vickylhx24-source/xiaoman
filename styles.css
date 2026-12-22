@@ -349,3 +349,10 @@ body {
 .scan-box { position: relative; width: 100%; max-width: 420px; }
 .scan-box video { width: 100%; border-radius: 14px; background: #000; }
 .scan-box p { color: #fff; text-align: center; margin-top: 10px; font-size: 13px; }
+
+.category-art, .rec-card .category-art {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: white; vertical-align: middle; flex-shrink: 0;
+}
+.category-art > span { background: url('./categories.png') no-repeat; }
+.group-icon { width: 26px; height: 26px; margin-right: 5px; border-radius: 7px; }

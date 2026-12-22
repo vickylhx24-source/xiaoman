@@ -596,14 +596,14 @@
     if (s.stockLow) badges += '<span class="badge yellow">库存不足</span>';
     if (s.opened) badges += '<span class="badge gray">已开封</span>';
     const expLine = s.eff ? `到期/开封后：${fmtDate(s.eff)}${s.expiryDays != null ? `（${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}）` : ''}` : '未设到期';
-    const photo = it.photo ? `<img class="thumb" src="${it.photo}" alt="">` : `<div class="thumb icon">${cat.icon}</div>`;
+    const photo = it.photo ? `<img class="thumb" src="${it.photo}" alt="">` : categoryArt(cat.id, 'thumb');
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
     return `<div class="card pri-${s.primary}">
       ${photo}
       <div class="card-body">
         <div class="card-top"><span class="name">${escapeHtml(it.name)}</span>${price}</div>
-        <div class="meta">${cat.icon}${it.category} · 📍${escapeHtml(it.location || '未定位')}${member}</div>
+        <div class="meta">${it.category} · 📍${escapeHtml(it.location || '未定位')}${member}</div>
         <div class="meta">数量：${it.quantity}${it.unit} · ${expLine}</div>
         <div class="badges">${badges}</div>
       </div>
@@ -745,6 +745,35 @@
     '🥤 饮品': ['饮', '汁', '奶昔', '咖啡', '茶'],
     '🥬 蔬菜': ['菜', '青菜', '西兰花', '菠菜', '白菜', '番茄', '土豆', '茄子', '黄瓜', '胡萝卜', '萝卜', '冬瓜', '南瓜', '玉米', '青椒', '洋葱', '韭菜', '芹菜', '生菜', '芦笋', '藕', '山药', '香菇', '豆腐', '豆', '豆芽']
   };
+  // 图集每一格的中心和取景边长，按原图 1254 × 1254 标注。
+  const artFrames = {
+    零食:[133,132,238], 饮料:[380,132,234], 蔬菜肉类:[620,132,240],
+    水果:[869,132,244], 粮油:[1121,132,246],
+    调料:[135,387,242], 蛋奶:[380,387,224], 冷冻食品:[620,387,242],
+    日用品:[869,387,246], 母婴:[1125,387,242],
+    医药:[132,636,234], 美妆:[380,636,220], 其他:[616,636,241],
+    汤羹:[870,634,258,238], 甜品:[1123,638,234],
+    主食:[122,872,242,232], 水产:[378,877,260,210], 鸡肉类:[628,879,228],
+    牛肉类:[870,879,246], 羊肉类:[1124,879,250,238],
+    猪肉类:[126,1119,250], 其他肉荤:[388,1119,264,228], 饮品:[626,1119,190,240],
+    蔬菜:[859,1119,268,246], 菜肴:[1123,1119,252]
+  };
+  function categoryArt(name, cls) {
+    const [x,y,w,h=w] = Object.hasOwn(artFrames,name) ? artFrames[name] : artFrames.其他;
+    const side = Math.max(w,h);
+    const style = 'width:' + 90*w/side + '%;height:' + 90*h/side +
+      '%;background-size:' + 125400/w + '% auto;background-position:' +
+      100*(x-w/2)/(1254-w) + '% ' + 100*(y-h/2)/(1254-h) + '%';
+    return '<span aria-hidden="true" class="category-art ' + cls + '"><span style="' + style + '"></span></span>';
+  }
+  function groupLabel(group) {
+    return group.replace(/^\S+\s+/, '');
+  }
+  function recipeArt(group, cls) {
+    const label = groupLabel(group);
+    return categoryArt(label === '其他' ? '菜肴' : label, cls);
+  }
+
   function recipeGroup(r) {
     if (r && r.category) return r.category; // 手动指定的分类优先
     const names = recipeIngredientNames(r);
@@ -784,7 +813,7 @@
     const meta = (r.matchNames && r.matchNames.length) ? '用掉临期：' + escapeHtml(r.matchNames.join('、')) : '需要：' + escapeHtml((r.needs || recipeIngredientNames(r)).join('、'));
     const badges = badge ? '<div class="badges">' + badge + '</div>' : '';
     return `<div class="recipe" data-recipe="${r.id}">
-      <div class="recipe-ico">${r.ico || '🍲'}</div>
+      ${r.ico ? `<div class="recipe-ico">${r.ico}</div>` : recipeArt(recipeGroup(r), "recipe-ico")}
       <div class="recipe-body"><div class="recipe-name">${escapeHtml(r.name)}</div><div class="recipe-meta">${meta}</div></div>
       ${badges}<span class="recipe-go">做法 ›</span></div>`;
   }
@@ -809,7 +838,7 @@
     const segBar = $('rec-mine-cat');
     if (segBar) {
       segBar.innerHTML = cats.map(c =>
-        `<button class="seg-btn${c === recMineCat ? ' active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}<span class="seg-count">${c === '全部' ? state.recipes.length : counts[c]}</span></button>`
+        `<button class="seg-btn${c === recMineCat ? ' active' : ''}" data-cat="${escapeHtml(c)}">${c === '全部' ? c : recipeArt(c, 'group-icon') + escapeHtml(groupLabel(c))}<span class="seg-count">${c === '全部' ? state.recipes.length : counts[c]}</span></button>`
       ).join('');
     }
     // 2) 搜索 + 分类筛选
@@ -823,8 +852,8 @@
     const grid = $('rec-mine-grid');
     if (list.length) {
       grid.innerHTML = list.map(r => {
-        const cover = (r.images && r.images.length) ? `<img src="${r.images[0]}" alt="">` : `<div class="rec-cover icon">${r.ico || '🍲'}</div>`;
-        return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(recipeGroup(r))}</div></div>`;
+        const cover = (r.images && r.images.length) ? `<img src="${r.images[0]}" alt="">` : recipeArt(recipeGroup(r), 'rec-cover');
+        return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))}</div></div>`;
       }).join('');
     } else grid.innerHTML = '<p class="empty">这个分类下还没有菜谱</p>';
   }
@@ -835,7 +864,7 @@
     const r = state.recipes.find(x => x.id === id);
     if (!r) return;
     currentRecipe = r;
-    $('recipe-title').textContent = (r.ico ? r.ico + ' ' : '🍲 ') + r.name;
+    $('recipe-title').innerHTML = (r.ico ? escapeHtml(r.ico) : recipeArt(recipeGroup(r), 'group-icon')) + ' ' + escapeHtml(r.name);
     let html = '';
     if (r.images && r.images.length) {
       html += '<div class="rec-imgs">' + r.images.map((src, i) => `<img src="${src}" alt="" data-img-idx="${i}">`).join('') + '</div>';

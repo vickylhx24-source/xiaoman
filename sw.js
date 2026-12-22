@@ -1,9 +1,9 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v2';
+const CACHE = 'item-keeper-v3';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
-  './manifest.webmanifest', './icon.svg'
+  './manifest.webmanifest', './icon.svg', './categories.png'
 ];
 
 self.addEventListener('install', (e) => {

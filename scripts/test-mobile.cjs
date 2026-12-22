@@ -167,6 +167,18 @@ async function test(){
    await cascade.nth(2).selectOption('第3层');
    assert.equal(await p.inputValue('#item-loc'),unit+'-第3层');
  }
+ await cascade.nth(1).selectOption('冰箱-变温室');
+ assert.equal(await cascade.nth(2).locator('option').count(),2);
+ await cascade.nth(2).selectOption('第1层');
+ assert.equal(await p.inputValue('#item-loc'),'冰箱-变温室-第1层');
+ await p.fill('#item-loc','冰箱-变温室');
+ assert.equal(await cascade.nth(1).inputValue(),'冰箱-变温室');
+ await cascade.nth(0).selectOption('厨房');
+ await cascade.nth(1).selectOption('壁挂调味盒');
+ for(const side of ['左筐','右筐']){
+   await cascade.nth(2).selectOption(side);
+   assert.equal(await p.inputValue('#item-loc'),'厨房-壁挂调味盒-'+side);
+ }
  await cascade.nth(0).selectOption('卧室');
  await cascade.nth(1).selectOption('一号衣柜');
  assert.equal(await cascade.nth(2).locator('option').count(),3);

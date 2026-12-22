@@ -88,11 +88,11 @@
     // 营养目标与记录
     const prof = await DB.getSetting('nutritionProfile');
     if (prof) Object.assign(state.nutritionProfile, prof);
-    state.nutrition = await DB.getAllNutrition();
+    state.nutrition = await loadNutrition();
     if (!(await DB.getSetting('seededNutrition'))) {
       await seedNutrition();
       await DB.putSetting('seededNutrition', true);
-      state.nutrition = await DB.getAllNutrition();
+      state.nutrition = await loadNutrition();
     }
 
     applyTheme();
@@ -210,7 +210,8 @@
     $('btn-add-meal').addEventListener('click', () => openNutriSheet(null));
     $('nutri-cancel').addEventListener('click', () => showSheet('sheet-nutri', false));
     $('nutri-form').addEventListener('submit', onNutriSubmit);
-    $('nutri-parse').addEventListener('click', previewNutriFoods);
+    $('nutri-text').addEventListener('input', () => previewNutriFoods());
+    $('nutri-parse').addEventListener('click', () => previewNutriFoods(true));
     $('nutri-voice').addEventListener('click', nutriVoice);
     $('nutri-photo').addEventListener('click', () => $('nutri-file').click());
     $('nutri-file').addEventListener('change', onNutriPhoto);
@@ -1194,6 +1195,15 @@
   const DRI_CATS = ['维生素', '矿物质', '宏量'];
   let nutriProgCat = '维生素'; // 今日营养进度当前展示的维度
   let nutriWarnCat = '维生素'; // 还该补充什么当前展示的维度
+  // 用原文重新识别旧记录，保留照片、原文和没有原文的导入数据。
+  async function loadNutrition() {
+    const records = await DB.getAllNutrition();
+    return records.map(r => {
+      if (!r.raw?.trim() || r.raw.startsWith('智能识别 ·')) return r;
+      const foods = Nutri.parseFoods(r.raw);
+      return { ...r, foods, kcal: kcalEstimate(foods) };
+    });
+  }
   function dayProgress(date) {
     const recs = state.nutrition.filter(r => r.date === date);
     const foods = [];
@@ -1220,11 +1230,11 @@
     const prog = dayProgress(date);
     const covered = prog.cover; // 营养素 key -> [来源显示名]
     const pct = nutriScore(covered);
-    $('nutri-score').textContent = prog.foods.length ? pct + ' 分' : '—';
-    const label = !prog.foods.length ? '记录后评分' : pct >= 80 ? '营养均衡 👍' : pct >= 50 ? '基本够 😐' : '还需努力 💪';
+    $('nutri-score').textContent = prog.foods.length ? pct + '%' : '—';
+    const label = '营养来源覆盖率';
     $('nutri-score-label').textContent = label;
-    const kc = kcalEstimate(prog.foods);
-    $('nutri-kcal').textContent = prog.foods.length ? '≈ ' + (kc[0] + kc[1]) / 2 + ' kcal' : '—';
+    const kc = kcalEstimate(prog.recs.flatMap(r => r.foods || []));
+    $('nutri-kcal').textContent = prog.foods.length ? kc[0] + '–' + kc[1] + ' kcal' : '—';
     // 今日营养进度：按所选维度（维生素/矿物质/宏量）展示 DRIs 全部维度（已摄入高亮+来源，未摄入标「未摄入」）
     renderNutriProgress(covered);
     // 还该补充什么 = DRIs 全量 − 已摄入，按当前选中维度展示缺项 + 食物来源建议
@@ -1244,7 +1254,7 @@
       return `<span class="nutri-miss">${ico} ${escapeHtml(d.name)}</span>`;
     }).join('');
     const tip = foodSuggestions(items);
-    wb.innerHTML = `<div class="dri-group"><div class="dri-group-h warn">${cat} · 还缺 ${items.length}</div><div class="chips">${chips}</div>${tip ? `<div class="dri-src-tip">建议多吃：${escapeHtml(tip)}</div>` : ''}</div>`;
+    wb.innerHTML = `<div class="dri-group"><div class="dri-group-h warn">${cat} · 未记录来源 ${items.length}</div><div class="chips">${chips}</div>${tip ? `<div class="dri-src-tip">常见来源：${escapeHtml(tip)}</div>` : ''}</div>`;
   }
   // 营养维度评分：已覆盖维度 / DRIs 全量维度
   function nutriScore(covered) {
@@ -1264,9 +1274,9 @@
         const src = srcs.map(s => `<span class="nutri-src-chip">${escapeHtml(s)}</span>`).join('');
         return `<div class="nutri-dim ok"><span class="nutri-ico">${ico}</span><span class="nutri-name">${escapeHtml(d.name)}</span><div class="nutri-src">来源：${src}</div></div>`;
       }
-      return `<div class="nutri-dim miss"><span class="nutri-ico">${ico}</span><span class="nutri-name">${escapeHtml(d.name)}</span><div class="nutri-src">未摄入</div></div>`;
+      return `<div class="nutri-dim miss"><span class="nutri-ico">${ico}</span><span class="nutri-name">${escapeHtml(d.name)}</span><div class="nutri-src">暂无记录</div></div>`;
     }).join('');
-    return `<div class="dri-group"><div class="dri-group-h">${cat} · 已摄入 ${done}/${items.length}</div>${rows}</div>`;
+    return `<div class="dri-group"><div class="dri-group-h">${cat} · 已记录来源 ${done}/${items.length}</div>${rows}</div>`;
   }
   // 仅渲染「今日营养进度」中当前选中维度（nutriProgCat）的一项，配合分段切换
   function renderNutriProgress(covered) {
@@ -1302,7 +1312,7 @@
         const pct = nutriScore(prog.cover);
         html += `<button class="manage-day" data-day="${d}">
           <div class="manage-day-main"><b>${fmtDate(d)}</b> <span class="muted">${dayRecs.length} 餐</span></div>
-          <div class="manage-day-score">${prog.foods.length ? pct + ' 分' : '—'}</div>
+          <div class="manage-day-score">${prog.foods.length ? pct + '%' : '—'}</div>
         </button>`;
       });
       html += `</div>`;
@@ -1319,7 +1329,7 @@
     const pct = nutriScore(covered);
     let html = `<button class="manage-back" id="nutri-day-back">← 返回</button>`;
     html += `<div class="manage-day-title">${fmtDate(date)} 的营养进度</div>`;
-    html += `<div class="manage-day-score-big">${prog.foods.length ? pct + ' 分' : '—'}</div>`;
+    html += `<div class="manage-day-score-big">${prog.foods.length ? pct + '%' : '—'}</div>`;
     html += `<div class="seg small" id="nutri-day-seg">
       <button class="seg-btn active" data-cat="维生素">维生素</button>
       <button class="seg-btn" data-cat="矿物质">矿物质</button>
@@ -1361,7 +1371,7 @@
     list.querySelectorAll('[data-nutri-del2]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('删除这条饮食记录？')) return;
       await DB.deleteNutrition(b.dataset.nutriDel2);
-      state.nutrition = await DB.getAllNutrition();
+      state.nutrition = await loadNutrition();
       openNutriDayDetail(date); // 刷新当日视图
     }));
   }
@@ -1390,14 +1400,13 @@
     }
     showSheet('sheet-nutri', true);
   }
-  // 智能解析：展示营养拆解，并立即把识别到的食材计入今日营养（无需再点「保存记录」）
-  async function previewNutriFoods() {
+  // 输入、语音和打开编辑页只预览，主动点击解析时才写入。
+  async function previewNutriFoods(save = false) {
     const text = $('nutri-text').value;
-    const foods = Nutri.parseFoods(text);
+    const { foods, unmatched } = Nutri.analyzeFoods(text);
     const box = $('nutri-preview');
     if (!foods.length) {
       box.innerHTML = text.trim() ? '<p class="tip">未识别到已知食材，没关系，也能保存；或把菜名写具体些（如：西兰花炒虾仁、猪肝菠菜汤）。</p>' : '';
-      lastParseId = null;
       return;
     }
     // 按营养素分组，展示「谁提供了什么」（覆盖 DB 中的全部营养素，对应 DRIs 2023 食物来源）
@@ -1415,8 +1424,11 @@
       const ico = (Nutri.NUTRIENTS[k] && Nutri.NUTRIENTS[k].ico) || '•';
       return `<div class="nutri-src"><b>${ico} ${k}</b> ← ${byNutri[k].map(s => `<span class="nutri-src-chip">${escapeHtml(s)}</span>`).join('')}</div>`;
     });
-    box.innerHTML = '<p class="tip">已识别 ' + foods.length + ' 种食材，营养拆解（依据《DRIs 2023》食物来源）：</p>' + lines.join('');
-    // 解析即记录：立即计入今日营养
+    const names = foods.map(f => escapeHtml(f)).join('、');
+    const missing = unmatched.length
+      ? '<p class="tip">未匹配到食材的片段：' + unmatched.map(escapeHtml).join('、') + '。可换成主要原料。</p>' : '';
+    box.innerHTML = '<p class="tip">已识别 ' + foods.length + ' 种：' + names + '</p>' + missing + lines.join('');
+    if (!save) return;
     const meal = $('nutri-meal').value;
     const date = $('nutri-date').value || todayStr();
     const id = editingNutriId || lastParseId || ('nt-' + Date.now() + Math.random().toString(36).slice(2, 6));
@@ -1424,11 +1436,11 @@
       id, date, ts: Date.now(), meal, raw: text.trim() || ('智能识别 · ' + foods.length + ' 种食材'),
       foods, kcal: kcalEstimate(foods), photo: $('nutri-form').dataset.photo || ''
     };
-    await DB.putNutrition(rec);
-    state.nutrition = await DB.getAllNutrition();
     lastParseId = id;
+    await DB.putNutrition(rec);
+    state.nutrition = await loadNutrition();
     renderNutrition();
-    toast('已计入今日营养 ✓');
+    toast('已计入 ' + date + ' 的饮食记录 ✓');
   }
   async function onNutriSubmit(e) {
     e.preventDefault();
@@ -1444,7 +1456,7 @@
       photo: $('nutri-form').dataset.photo || ''
     };
     await DB.putNutrition(rec);
-    state.nutrition = await DB.getAllNutrition();
+    state.nutrition = await loadNutrition();
     lastParseId = null;
     showSheet('sheet-nutri', false);
     toast('已记录');
@@ -1505,7 +1517,7 @@
     if (!editingNutriId) return;
     if (!confirm('删除这条饮食记录？')) return;
     await DB.deleteNutrition(editingNutriId);
-    state.nutrition = await DB.getAllNutrition();
+    state.nutrition = await loadNutrition();
     showSheet('sheet-nutri', false);
     toast('已删除');
     renderNutrition();
@@ -1742,7 +1754,7 @@
         state.shopping = await DB.getAllShopping();
         state.events = await DB.getAllEvents();
         state.recipes = await DB.getAllRecipes();
-        state.nutrition = await DB.getAllNutrition();
+        state.nutrition = await loadNutrition();
         toast('导入完成');
         renderItems();
       } catch (err) { toast('导入失败：文件格式错误'); }

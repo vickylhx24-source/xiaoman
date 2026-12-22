@@ -825,6 +825,45 @@
     card.classList.toggle('expanded',open);
     card.querySelector('[data-act=more]').setAttribute('aria-expanded',String(open));
   }
+  function openMove(id) {
+    const item=state.items.find(i=>i.id===id);
+    if (!item || !(item.quantity>0)) return;
+    const form=$('move-form'), qty=$('move-qty'), target=$('move-to');
+    form.reset();
+    $('move-from').textContent=item.name+' · '+(item.location||'未填位置')+' · '+item.quantity+(item.unit||'');
+    qty.value=qty.max=item.quantity;
+    $('move-opening').hidden=!!item.openDate;
+    $('move-picker').replaceChildren();
+    const sync=Spaces.picker($('move-picker'),v=>target.value=v);
+    target.oninput=()=>sync(target.value);
+    $('move-close').onclick=()=>showSheet('sheet-move',false);
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const submit=form.querySelector('[type=submit]');
+      if (submit.disabled) return;
+      const amount=qty.valueAsNumber, total=Number(item.quantity), location=target.value.trim();
+      if (!location || location===item.location) return toast('请选择不同的存放位置');
+      if (!(amount>0 && amount<=total)) return toast('请检查移动数量');
+      const updatedAt=Date.now();
+      const moved={...item,quantity:amount,location,updatedAt};
+      if (!item.openDate && $('move-open').checked) moved.openDate=todayStr();
+      const changes=amount===total ? [{store:'items',put:moved}] : [
+        {store:'items',put:{...item,quantity:Number((total-amount).toPrecision(14)),updatedAt}},
+        {store:'items',add:{...moved,id:makeItem({}).id}}
+      ];
+      submit.disabled=true;
+      try {
+        await DB.commit(changes);
+        state.items=await DB.getAllItems();
+        showSheet('sheet-move',false);
+        markCalDirty();
+        renderItems();
+        toast('已移至 '+location);
+      } catch { toast('移动时出错，请刷新核对库存'); }
+      finally { submit.disabled=false; }
+    };
+    showSheet('sheet-move',true);
+  }
   function renderItems() {
     const f = state.filter;
     const pick = $('filter-location'), place = pick.value;
@@ -832,23 +871,31 @@
     pick.innerHTML = '<option value="">全部位置</option>'+places.map(l=>'<option>'+escapeHtml(l)+'</option>').join('');
     if (places.includes(place)) pick.value = place;
     const rooms=Object.keys(Spaces.rooms);
-    $('room-links').replaceChildren(...[...rooms,''].map(room=>{
+    const stock=state.items.filter(i=>i.quantity>0);
+    let activeRoom=Spaces.roomOf(spacePath)||spacePath;
+    const other=stock.some(i=>!Spaces.roomOf(i.location))?['其他位置']:[];
+    if (activeRoom==='其他位置' && !other.length) spacePath=activeRoom='';
+    Spaces.inventory($('cabinet-stock'),activeRoom,stock,openMove);
+    $('room-links').replaceChildren(...[...rooms,...other,''].map(room=>{
       const button=document.createElement('button');
-      button.textContent=room ? room+' '+state.items.filter(i=>Spaces.roomOf(i.location)===room).length : '全部空间';
+      button.setAttribute('aria-pressed',String(activeRoom===room));
+      button.textContent=room ? room+' '+stock.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room).length : '全部空间';
       button.onclick=()=>{
-        syncFilter(room);
-        $('space-filter').firstChild.dispatchEvent(new Event('change',{bubbles:true}));
-        $('space-map').open=false;
+        spacePath=room;
+        syncFilter(room==='其他位置'?'':room);
+        $('filter-location').value='';
+        renderItems();
       };
       return button;
     }));
     let list = state.items.filter(i=>!pick.value || i.location===pick.value);
-    if (spacePath) list=list.filter(i=>rooms.includes(spacePath)
+    if (spacePath==='其他位置') list=list.filter(i=>!Spaces.roomOf(i.location));
+    else if (spacePath) list=list.filter(i=>rooms.includes(spacePath)
       ? Spaces.roomOf(i.location)===spacePath
       : i.location===spacePath || i.location?.startsWith(spacePath+'-'));
     if (f.cat !== '全部') list = list.filter(i => i.category === f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
-    if (f.q) list = list.filter(i => [i.name,i.location].join(' ').toLowerCase().includes(f.q.toLowerCase()));
+    if (f.q) list = list.filter(i => [i.name,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase()));
     if (f.status === 'expired') list = list.filter(i => statusOf(i).expired);
     else if (f.status === 'expiring') list = list.filter(i => statusOf(i).expiring);
     else if (f.status === 'low') list = list.filter(i => statusOf(i).stockLow);
@@ -877,6 +924,7 @@
       const id = btn.dataset.id, act = btn.dataset.act;
       if (act === 'more') toggleActions(btn.closest('.card'),btn.getAttribute('aria-expanded')!=='true');
       if (act === 'edit') openItemSheet(id);
+      if (act === 'move') openMove(id);
       if (act === 'del') discardItem(id);
       if (act === 'used') finishItem(id);
       if (act === 'buy') addToShopping(id);
@@ -908,6 +956,7 @@
       </div>
       <div class="card-acts"><button data-act="more" aria-expanded="false">更多</button>
         ${it.quantity>0 && !s.expired ? '<button data-act="used" data-id="'+escapeHtml(it.id)+'" title="用完" aria-label="用完">用完</button>' : ''}
+        ${it.quantity>0 ? '<button data-act="move" data-id="'+escapeHtml(it.id)+'">移动</button>' : ''}
         <button data-act="buy" data-id="${it.id}" title="加入待购">待购</button>
         <button data-act="edit" data-id="${it.id}" title="编辑">编辑</button>
         <button data-act="del" data-id="${it.id}" title="丢弃/过期">丢弃</button>

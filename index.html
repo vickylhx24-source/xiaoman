@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=23">
+  <link rel="stylesheet" href="./styles.css?v=24">
 </head>
 <body>
   <header class="appbar">
@@ -61,6 +61,7 @@
         <summary>我的空间 · 按房间查看</summary>
         <img src="./assets/app/spaces.png" alt="客厅、卧室、厨房、阳台及卫生间布局" loading="lazy">
         <div id="room-links"></div>
+        <div id="cabinet-stock"></div>
       </details>
       <div class="space-picker" id="space-filter"></div>
       <div class="filters">
@@ -263,6 +264,18 @@
   </nav>
 
   <!-- 物品表单 -->
+  <div id="sheet-move" class="sheet" role="dialog" aria-labelledby="move-title">
+    <div class="sheet-head"><h2 id="move-title">移动物品</h2><button id="move-close" class="x" aria-label="取消移动">✕</button></div>
+    <form id="move-form" class="sheet-body">
+      <p id="move-from"></p>
+      <label>移动数量<input id="move-qty" type="number" step="any" required></label>
+      <div id="move-picker" class="space-picker"></div>
+      <label>移到 · 可自定义<input id="move-to" list="loc-list" required></label>
+      <label id="move-opening"><input id="move-open" type="checkbox"> 今天开封移出的物品</label>
+      <p>移动部分数量会分成两批，原位置保留剩余数量。</p>
+      <button class="block-btn primary" type="submit">确认移动</button>
+    </form>
+  </div>
   <div id="sheet-item" class="sheet">
     <div class="sheet-head"><h2 id="item-title">添加物品</h2><button id="item-cancel" class="x">✕</button></div>
     <form id="item-form" class="sheet-body">
@@ -445,11 +458,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=23"></script>
-  <script src="./js/db.js?v=23"></script>
-  <script src="./js/recipes.js?v=23"></script>
-  <script src="./js/nutrition.js?v=23"></script>
-  <script src="./js/spaces.js?v=23"></script>
-  <script src="./js/app.js?v=23"></script>
+  <script src="./js/knowledge.js?v=24"></script>
+  <script src="./js/db.js?v=24"></script>
+  <script src="./js/recipes.js?v=24"></script>
+  <script src="./js/nutrition.js?v=24"></script>
+  <script src="./js/spaces.js?v=24"></script>
+  <script src="./js/app.js?v=24"></script>
 </body>
 </html>

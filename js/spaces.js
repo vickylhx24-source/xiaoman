@@ -63,5 +63,63 @@ window.Spaces = (() => {
     sync();
     return sync;
   }
-  return {picker,roomOf,rooms};
+  function describe(location='') {
+    const room=roomOf(location);
+    const unit=Object.keys(rooms[room]||{}).find(k=>{
+      const prefix=path(room,k);
+      return location===prefix || location.startsWith(prefix+'-');
+    });
+    const label=names[unit]||unit||'';
+    const spec=rooms[room]?.[unit];
+    const levels=Array.isArray(spec)?spec:tiers(spec||0);
+    const level=levels.find(l=>path(room,unit,l)===location);
+    return {room,unit,level,search:[room,label,location].join(' ')};
+  }
+
+  function inventory(root,room,items,move) {
+    const expanded=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.key));
+    root.replaceChildren();
+    if (!room) return;
+    const groups=new Map();
+    for (const [unit,spec] of Object.entries(rooms[room]||{})) {
+      const levels=Array.isArray(spec)?spec:tiers(spec);
+      groups.set(unit,new Map(levels.map(l=>[l,[]])));
+    }
+    for (const item of items) {
+      const info=describe(item.location);
+      if ((info.room||'其他位置')!==room) continue;
+      const key=info.unit||'自定义及未分柜';
+      if (!groups.has(key)) groups.set(key,new Map());
+      const group=groups.get(key);
+      const label=info.level||(!info.unit ? item.location||'未填位置' :
+        item.location===path(room,info.unit) ? (group.size?'未分层':'库存') : item.location);
+      if (!group.has(label)) group.set(label,[]);
+      group.get(label).push(item);
+    }
+    const node=(parent,tag,text)=>{
+      const el=document.createElement(tag);
+      el.textContent=text;
+      parent.append(el);
+      return el;
+    };
+    node(root,'p',room+' · 在库批次，点开查看各层');
+    for (const [unit,levels] of groups) {
+      const box=node(root,'details','');
+      box.dataset.key=room+'-'+unit;
+      box.open=expanded.has(box.dataset.key);
+      const count=[...levels.values()].reduce((n,rows)=>n+rows.length,0);
+      const heading=node(box,'summary',names[unit]||unit);
+      node(heading,'span',count+' 批');
+      if (!levels.size) node(box,'small','暂无库存');
+      for (const [label,rows] of levels) {
+        node(box,'small',label+(rows.length?'':' · 空'));
+        for (const it of rows) {
+          const row=node(box,'div','');
+          node(row,'span',it.name+' × '+it.quantity+(it.unit||'')+(it.openDate?' · 已开封':''));
+          node(row,'button','移动').onclick=()=>move(it.id);
+        }
+      }
+    }
+  }
+  return {picker,roomOf,rooms,describe,inventory};
 })();

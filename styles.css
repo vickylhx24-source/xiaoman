@@ -538,3 +538,13 @@ body:has(.sheet.show) { overflow:hidden; }
 .space-picker select {width:100%;min-width:0;padding:8px 3px;font-size:13px;border-radius:10px;background:#faf8f0;color:#415635;border:1px solid #dedfce}
 #room-links,#my-places {display:flex;flex-wrap:wrap;gap:5px}
 #room-links button,#my-places button {background:#edf2e4;color:#405937;border:none;border-radius:16px;padding:7px 10px;overflow-wrap:anywhere}
+
+#room-links button[aria-pressed=true]{background:#315c45;color:white}
+#cabinet-stock {font-size:14px;overflow-wrap:anywhere}
+#cabinet-stock details{border-top:1px solid #dedfce;padding:10px 0}
+#cabinet-stock summary span{float:right;color:var(--muted)}
+#cabinet-stock small{display:block;color:var(--muted);padding:8px 0}
+#cabinet-stock details div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cabinet-stock button{border:0;background:#edf2e4;color:#315c45;border-radius:10px;padding:8px;flex:none}
+#move-form input[type=checkbox]{width:auto;vertical-align:middle}
+#move-form p{font-size:14px;overflow-wrap:anywhere}

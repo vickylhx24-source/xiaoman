@@ -1,12 +1,12 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v17';
+const CACHE = 'item-keeper-v18';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
   './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
    './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.png', './assets/app/basket.png', './assets/app/categories.png', './assets/items/daily.png', './assets/items/wardrobe.png',
   './assets/items/veg.png', './assets/items/fruit.png', './assets/items/protein.png', './assets/items/pantry.png', './assets/items/care.png', './assets/items/home.png', './assets/items/tools.png', './assets/recipes/dishes.png',
-  './assets/items/greens.png', './assets/items/plants.png', './assets/items/orchard.png', './assets/items/grains.png', './assets/items/market.png', './assets/items/kitchen.png', './assets/items/clean.png', './assets/items/personal.png', './assets/items/staples.png', './assets/items/house.png', './assets/items/special.png',
+  './assets/items/essentials.png', './assets/items/greens.png', './assets/items/plants.png', './assets/items/orchard.png', './assets/items/grains.png', './assets/items/market.png', './assets/items/kitchen.png', './assets/items/clean.png', './assets/items/personal.png', './assets/items/staples.png', './assets/items/house.png', './assets/items/special.png',
   './assets/recipes/dish-4.png', './assets/recipes/dish-7.png', './assets/recipes/dish-5.png', './assets/items/tea.png'
 ];
 

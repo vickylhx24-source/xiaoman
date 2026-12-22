@@ -98,7 +98,7 @@ async function test(){
  await p.fill('#item-name','茶叶');
  await p.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0);
  await p.click('#art-picker summary');
- for (const [group,file] of [['绿叶菜与根茎','vegetables'],['家务清洁','cleaning'],['个人护理','care']]) {
+ for (const [group,file] of [['家用小物','essentials'],['绿叶菜与根茎','vegetables'],['家务清洁','cleaning'],['个人护理','care']]) {
    await p.fill('#art-search',group);
    assert.equal(await p.locator('#art-grid button').count(),25);
    await snap(file);
@@ -178,6 +178,24 @@ async function test(){
  await nav('recipes');await p.click('[data-seg=mine]');
  await p.selectOption('#cook-filter','often');
  assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*5 次/);
+ await nav('items');
+ await p.locator('#items-list .card').filter({hasText:'测试牙刷'}).locator('[data-act=del]').click();
+ await p.waitForFunction(async()=> (await DB.getAllEvents()).some(e=>e.itemName==='测试牙刷'&&e.type==='waste'));
+ await nav('me');await p.click('#btn-stats');
+ await p.locator('#waste-list summary').filter({hasText:'测试牙刷'}).click();
+ const waste=p.locator('#waste-list details[open]');
+ await waste.locator('[name=itemName]').fill('测试红糖');
+ await waste.locator('[name=category]').selectOption('调料');
+ await waste.locator('[name=date]').fill('2025-02-01');
+ await waste.locator('[name=value]').fill('8.25');
+ await waste.locator('.primary').click();
+ await p.waitForSelector('#waste-list summary:has-text("测试红糖")');
+ assert.match(await p.textContent('#waste-list'),/8.25.*2025-02-01.*调料/);
+ await p.locator('#waste-list summary').filter({hasText:'测试红糖'}).click();
+ await waste.locator('.danger').click();
+ await p.waitForSelector('#waste-list summary:has-text("测试红糖")',{state:'detached'});
+ await p.click('#undo-delete');
+ await p.waitForSelector('#waste-list summary:has-text("测试红糖")');
  console.log('checks',errors);assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 }

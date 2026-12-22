@@ -2147,10 +2147,47 @@
   }
 
   // ---------- 渲染：统计 ----------
+  function renderWasteList() {
+    const box = $('waste-list');
+    const rows = state.events.filter(r=>r.type==='waste').sort((a,b)=>b.date.localeCompare(a.date));
+    box.innerHTML = rows.length ? '' : '<p class="empty">暂无丢弃记录</p>';
+    for (const row of rows) {
+      const panel = document.createElement('details');
+      panel.className = 'xm-panel';
+      const categories = new Set([...KB.categories.map(c=>c.id),row.category || '其他']);
+      panel.innerHTML = '<summary>'+escapeHtml(row.itemName)+' · ¥'+Number(row.value||0).toFixed(2)+'<br><small>'+escapeHtml(row.date)+' · '+escapeHtml(row.category||'其他')+'　编辑</small></summary>'+
+        '<form><label>物品名称<input name="itemName" required></label>'+
+        '<label>分类<select name="category">'+[...categories].map(c=>'<option>'+escapeHtml(c)+'</option>').join('')+'</select></label>'+
+        '<label>丢弃日期<input type="date" required name="date" max="'+todayStr()+'"></label>'+
+        '<label>浪费金额（元）<input name="value" type="number" min="0" step="0.01" required></label>'+
+        '<div class="sheet-actions"><button class="block-btn danger" type="button">删除明细</button><button class="block-btn primary">保存修改</button></div></form>';
+      const form = panel.querySelector('form');
+      for (const key of ['itemName','category','date','value']) form.elements[key].value = key==='value' ? Number(row.value||0).toFixed(2) : row[key] || '其他';
+      async function save(remove) {
+        if (form.dataset.busy) return;
+        const data = Object.fromEntries(new FormData(form));
+        if (!remove && !data.itemName.trim()) return toast('请填写名称');
+        if (remove && !confirm('删除这条浪费明细？库存不会恢复。')) return;
+        form.dataset.busy='1';
+        try {
+          if (remove) await removeRecords('events',[row.id]);
+          else await DB.putEvent({...row,...data,itemName:data.itemName.trim(),value:Number(data.value)});
+          state.events = await DB.getAllEvents();
+          renderStats();
+          toast(remove?'明细已删除':'浪费记录已更新');
+        } catch { toast('修改失败，请重试'); }
+        finally { delete form.dataset.busy; }
+      }
+      form.onsubmit = e=>{e.preventDefault();save(false);};
+      form.querySelector('[type=button]').onclick = ()=>save(true);
+      box.append(panel);
+    }
+  }
   function renderStats() {
+    renderWasteList();
     $('stat-total').textContent = state.items.length;
     $('stat-value').textContent = '¥'+state.items.reduce((v,i)=>v+Number(i.price||0)*Number(i.quantity||0),0).toFixed(0);
-    $('stat-waste').textContent = '¥'+state.events.filter(e=>e.type==='waste').reduce((v,e)=>v+Number(e.value||0),0).toFixed(0);
+    $('stat-waste').textContent = '¥'+state.events.filter(e=>e.type==='waste').reduce((v,e)=>v+Number(e.value||0),0).toFixed(2);
     const byCat = Object.create(null);
     state.items.forEach(it => { byCat[it.category] = (byCat[it.category] || 0) + 1; });
     const segs = KB.categories.filter(c => byCat[c.id]).map(c => ({ label: c.id, value: byCat[c.id], color: catColor(c.id) }));
@@ -2778,7 +2815,7 @@
         if (waste) restore.push({store:'events',remove:waste.id});
         await DB.commit(restore);
         if (waste) state.events = await DB.getAllEvents();
-        state[store] = await ({items:DB.getAllItems,recipes:DB.getAllRecipes,nutrition:loadNutrition,shopping:DB.getAllShopping})[store]();
+        state[store] = await ({items:DB.getAllItems,recipes:DB.getAllRecipes,nutrition:loadNutrition,shopping:DB.getAllShopping,events:DB.getAllEvents})[store]();
         if (store === 'items') markCalDirty();
         showView(document.querySelector('.view.active').id.slice(5));
         if ($('sheet-nutri-manage').classList.contains('show')) renderNutriManage();

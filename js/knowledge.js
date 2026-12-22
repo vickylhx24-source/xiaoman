@@ -86,7 +86,7 @@ window.KB = (function () {
     pantry: ['粮油调味与零食', '生抽|酱油 老抽 蚝油 醋 料酒 食盐|盐 白糖|砂糖|方糖 胡椒|黑胡椒 辣椒酱|老干妈 香油|芝麻油 食用油|花生油|菜籽油|橄榄油|玉米油 番茄酱|西红柿酱 沙拉酱|蛋黄酱 蜂蜜 果酱|草莓酱|蓝莓酱 大米|糙米 面粉|小麦粉 挂面|面条|意面 燕麦|麦片 面包|吐司 泡面|方便面 薯片|土豆片 坚果|核桃|腰果 巧克力 可乐'],
     care: ['美妆医药', '面膜 面霜|保湿霜 精华 防晒霜|防晒 口红|唇膏 卸妆水|卸妆油 洗面奶|洁面 香水 眼影 睫毛膏 粉饼|粉底 腮红 指甲油 眼线笔 美妆蛋 创可贴|创口贴 体温计|温度计 口罩 眼药水|滴眼液 药片|感冒药 药膏|软膏 止咳糖浆|糖浆 纱布 碘伏|碘酒 胶囊'],
     home: ['厨房家居', '平底锅|炒锅|煎锅 汤锅|炖锅 饭碗|碗 盘子|餐盘 筷子 勺子|汤匙 叉子 菜刀 砧板|菜板 锅铲 保鲜膜 保鲜袋|密封袋 锡纸|铝箔 饭盒|便当盒|保鲜盒 玻璃杯|水杯 水壶 电饭煲|电饭锅 搅拌机|破壁机|榨汁机 保温杯 沥水篮|滤盆 消毒液 香薰|空气清新剂 除湿袋|除湿盒 驱蚊液|防蚊液|花露水 粘毛器|粘毛滚'],
-    tools: ['数码文具', '充电器|充电头 数据线|充电线 耳机 充电宝|移动电源 插线板|排插|插排 手机|苹果手机 笔记本电脑|电脑 鼠标 键盘 U盘 圆珠笔|中性笔|钢笔|笔 铅笔 笔记本|记事本 剪刀 胶带 钥匙 收纳盒|收纳箱 尺子|直尺 橡皮擦|橡皮 胶棒|固体胶 订书机 回形针|曲别针 手电筒 灯泡 螺丝刀']
+    tools: ['数码文具', '充电器|充电头 数据线|充电线 耳机 充电宝|移动电源 插线板|排插|插排 手机|苹果手机 笔记本电脑|电脑 鼠标 键盘 U盘 圆珠笔|中性笔 铅笔 笔记本|记事本 剪刀 胶带 钥匙 收纳盒|收纳箱 尺子|直尺 橡皮擦|橡皮 胶棒|固体胶 订书机 回形针|曲别针 手电筒 灯泡 螺丝刀']
   };
   const gallery = Object.entries(sheets).flatMap(([sheet, [group, words]]) =>
     words.split(' ').map((word, index) => {
@@ -131,6 +131,19 @@ window.KB = (function () {
 
   // 每张图集按行读取 25 格；同格别名用竖线分开。
   const extraSheets = {
+    essentials: ['家用小物', [
+      ['日用品','针线盒|针线包|缝纫盒|针线套装 卷尺|钢卷尺|伸缩尺 镜子|化妆镜|梳妆镜|台镜 梳子|木梳|发梳|气垫梳|梳头梳'],
+      ['数码文具','笔记本|记事本|手账本|日记本|笔记簿 笔|签字笔|水笔'],
+      ['日用品','垃圾袋|垃圾桶袋|抽绳垃圾袋'],
+      ['数码文具','鼠标|无线鼠标|蓝牙鼠标'],
+      ['水果','红枣|干枣|大枣|椰枣|灰枣'],
+      ['调料','红糖|黑糖|赤砂糖|红砂糖'],
+      ['医药','酒精消毒液|消毒酒精|医用酒精|酒精喷雾|酒精消毒剂|酒精'],
+      ['日用品','棉签|棉棒|棉花棒|棉花签'],
+      ['厨具','饭盒|便当盒|餐盒|保鲜盒|便当箱'],
+      ['日用品','软尺|皮尺|量衣尺 折叠镜|随身镜|小镜子|便携镜 缝纫线|棉线|线轴 别针|安全别针 顶针 针插|针垫 补丁贴|补衣贴'],
+      ['数码文具','钢笔 荧光笔 修正带|涂改带 笔袋|文具盒 鼠标垫']
+    ]],
     special: ['其他鲜食', [
       ['蔬菜肉类','荠菜 西洋菜 折耳根|鱼腥草 茴香 芦蒿 山葵 海螺 蛏子 海蜇 黄鳝|鳝鱼 泥鳅 墨鱼|乌贼 兔肉 鸽子肉|乳鸽 牛肚 猪肚 鸡心 猪心 鸡肝 鸭肝 牛肝 汤'],
       ['水果','水果'],
@@ -192,7 +205,9 @@ window.KB = (function () {
     let index=0;
     for (const [category,words] of sections) for (const word of words.split(' ')) {
       const names = word.split('|');
-      gallery.push({sheet,index,group,label:names[0],category,id:sheet+'-'+index++,
+      const old = gallery.findIndex(art=>art.label===names[0]);
+      const id = old<0 ? sheet+'-'+index : gallery.splice(old,1)[0].id;
+      gallery.push({sheet,index:index++,group,label:names[0],category,id,
         pattern:new RegExp(names.sort((a,b)=>b.length-a.length).join('|'))});
     }
   }
@@ -212,6 +227,7 @@ window.KB = (function () {
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
+    if (/笔记本电脑|笔电/.test(text)) return exactArt.get('笔记本电脑');
     if (exactArt.get(text)) return exactArt.get(text);
     const plain = text.replace(/^(?:新鲜|有机|冷冻|速冻|散装|袋装|进口|国产|冻|鲜)+/,'');
     if (plain.length>1 && exactArt.has(plain)) return exactArt.get(plain);

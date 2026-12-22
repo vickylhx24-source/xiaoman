@@ -510,3 +510,5 @@ body:has(.sheet.show) { overflow:hidden; }
 .cook-counter button{background:var(--card);border:none;min-width:42px;min-height:42px;border-radius:12px;color:var(--text);font-size:15px}
 #cook-plus{background:#21694d;color:white;padding:0 12px}
 .cook-counter button:disabled{opacity:.4}
+
+#waste-list summary{overflow-wrap:anywhere} #waste-list small{color:var(--muted)} #waste-list label{display:block;margin-top:10px;font-size:14px} #waste-list input{min-width:0;max-width:100%;box-sizing:border-box}

@@ -18,7 +18,7 @@ vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
 const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.png' : './assets/items/' + art.sheet + '.' + (art.ext || 'png');
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 579);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 597);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
   assert(ui.itemThumbnail('', '', art.id).includes(artPath(art)));
@@ -41,7 +41,8 @@ vm.runInContext(read('js/nutrition.js'),context);
 const foods=Object.keys(context.window.Nutri.DB);
 assert.deepEqual(foods.filter(n=>!KB.itemIllustration(n)),[], '以下营养条目缺图');
 console.log(foods.length+' 个营养条目均有插画匹配');
-const extraGroups = new Set('greens plants orchard grains market kitchen clean personal staples house special'.split(' '));
+for(const name of '针线盒 卷尺 镜子 梳子 笔记本 笔 垃圾袋 鼠标 红枣 红糖 酒精消毒液 棉签 饭盒 笔记本电脑 鼠标垫 铅笔'.split(' ')) assert.equal(KB.itemIllustration(name)?.label,name);
+const extraGroups = new Set('essentials greens plants orchard grains market kitchen clean personal staples house special'.split(' '));
 for (const sheet of extraGroups) {
   const entries = KB.gallery.filter(a=>a.sheet===sheet);
   assert.equal(entries.length,25,sheet);
@@ -58,7 +59,7 @@ ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 579);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 597);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();

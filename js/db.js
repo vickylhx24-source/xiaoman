@@ -97,7 +97,8 @@ window.DB = (function () {
       try {
         for (const c of changes) {
           const target = tx.objectStore(S[c.store]);
-          if (c.put) target.put(c.put);
+          if (c.clear) target.clear();
+          else if (c.put) target.put(c.put);
           else if (c.add) target.add(c.add);
           else target.delete(c.remove);
         }

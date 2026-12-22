@@ -346,7 +346,7 @@ body {
   display: inline-flex; align-items: center; justify-content: center;
   background: white; vertical-align: middle; flex-shrink: 0;
 }
-.category-art > span { background: url('./assets/app/categories.png') no-repeat; }
+.category-art > span { background: url('./assets/app/categories.webp') no-repeat; }
 .group-icon { width: 26px; height: 26px; margin-right: 5px; border-radius: 7px; }
 
 
@@ -363,7 +363,7 @@ body {
 #art-grid button { display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 12px; padding: 5px 0; color: inherit; }
 #art-grid button[aria-pressed=true], #art-grid button:hover { border-color: var(--primary); background: #e6f4ea; }
 
-.category-art > .dish-art { width: 90%; height: 90%; background-image: url('./assets/recipes/dishes.png'); background-size: 500% auto; }
+.category-art > .dish-art { width: 90%; height: 90%; background-image: url('./assets/recipes/dishes.webp'); background-size: 500% auto; }
 
 /* 家庭看板、菜品图库和批量操作 */
 .xm-panel { margin: 10px 0; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
@@ -517,3 +517,16 @@ body:has(.sheet.show) { overflow:hidden; }
 .sprite-window img.item-sprite{position:absolute;width:500%;height:500%;max-width:none;max-height:none}
 .sprite-window.unavailable img{visibility:hidden}
 .sprite-window.unavailable::after{content:attr(data-label);display:grid;place-items:center;text-align:center;height:100%;font-size:12px;color:#245d49;background:#ecf6ee}
+
+#item-form [hidden],#rollback-import[hidden]{display:none}
+#existing-stock {background:var(--bg);color:var(--primary);padding:10px;border-radius:12px;margin-bottom:12px;overflow-wrap:anywhere;font-size:14px}
+
+#items-list .card{flex-wrap:wrap}
+#items-list .card-acts{grid-template-columns:44px;gap:4px}
+#items-list .card-acts button{font-size:13px;width:100%;height:36px;padding:0;color:var(--primary)}
+#items-list .card-acts [data-act=edit]{order:-1}
+#items-list .card:not(.expanded) .card-acts button:not([data-act=edit]):not([data-act=more]){display:none}
+#items-list .expanded .card-acts{flex-basis:100%;grid-template-columns:repeat(auto-fit,minmax(46px,1fr))}
+#items-list .expanded [data-act=del]{color:#be4734}
+#items-list .expanded [data-act=more]{background:var(--primary);color:white}
+#item-history p{margin:5px 0}

@@ -136,13 +136,27 @@
     $('file-photo').addEventListener('change', onPhotoPicked);
     $('item-name').addEventListener('input', e => {
       const f = $('item-form');
-      if (!f.dataset.categoryLocked) $('item-cat').value = KB.classifyByName(e.target.value);
+      const prev = lastItem(e.target.value);
+      if (!f.dataset.categoryLocked) $('item-cat').value = prev?.category || KB.classifyByName(e.target.value);
+      if (!f.dataset.unitLocked) $('item-unit').value = prev?.unit || '个';
       suggestLocation();
       if (!state.editingId && !f.dataset.artChosen && !f.dataset.photo) {
         f.dataset.art = remembered('item', e.target.value) || '';
       }
       previewArt();
     });
+    let gesture;
+    $('items-list').addEventListener('touchstart',e=>{
+      const t=e.touches[0];
+      gesture=e.touches.length===1?{card:e.target.closest('.card'),x:t.clientX,y:t.clientY}:null;
+    },{passive:true});
+    $('items-list').addEventListener('touchend',e=>{
+      if(!gesture?.card || $('batch-tools').open) return;
+      const t=e.changedTouches[0],dx=t.clientX-gesture.x;
+      if(Math.abs(dx)>52 && Math.abs(t.clientY-gesture.y)<30) toggleActions(gesture.card,dx<0);
+      gesture=null;
+    },{passive:true});
+    $('item-unit').onchange = ()=>$('item-form').dataset.unitLocked='1';
     $('item-restock').onchange = updateRestockField;
     $('item-cat').onchange = () => {
       $('item-form').dataset.categoryLocked = '1';
@@ -322,6 +336,9 @@
       $('backup-as').hidden = false;
       $('backup-as').onclick = saveBackupAs;
     }
+    $('export-table').onclick = exportTable;
+    $('gallery-check').onclick = checkGallery;
+    $('rollback-import').onclick = restoreImport;
     $('btn-export').addEventListener('click', exportData);
     $('file-import').addEventListener('change', importData);
     $('btn-test-notify').addEventListener('click', testNotify);
@@ -366,13 +383,59 @@
   function setLocation(value) {
     $('item-loc').value = value || '';
   }
+  function lastItem(name) {
+    return state.items.filter(it=>it.name.trim().toLowerCase()===name.trim().toLowerCase())
+      .sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+  }
+  function itemFields(category,name) {
+    const tool = /卷尺|针线盒|螺丝刀|扳手|钳子|锤子|剪刀|电钻|工具箱/.test(name);
+    const durable = tool || ['衣物床品','数码文具','厨具'].includes(category);
+    const editing = state.items.find(it=>it.id===state.editingId);
+    const same = state.items.filter(it=>it.id!==state.editingId && it.quantity>0 && it.name.trim().toLowerCase()===name.toLowerCase());
+    const history=$('item-history');
+    const log=[];
+    for(const item of state.items.filter(i=>i.name===name)){
+      const date=item.purchaseDate || (item.createdAt && localDate(new Date(item.createdAt)));
+      if(date) log.push([date,(item.purchaseDate?'购买':'入库')+(item.price!==''&&item.price!=null?' · ¥'+item.price:'')]);
+      if(item.openDate) log.push([item.openDate,'开封']);
+    }
+    const finished=[];
+    for(const e of state.events.filter(e=>e.itemName===name && e.date)){
+      if(e.finished) finished.push(e.date);
+      log.push([e.date,e.type==='waste'?'丢弃':e.finished?'用完':'使用']);
+    }
+    const dates=[...new Set(finished)].sort();
+    const average=dates.length>=3 ? ' · 平均约 '+Math.round((daysLeft(dates.at(-1))-daysLeft(dates[0]))/(dates.length-1))+' 天用完一批':'';
+    history.hidden=!log.length;
+    history.innerHTML='<summary>同名物品历史'+average+'</summary>'+log.sort((a,b)=>b[0].localeCompare(a[0])).map(([date,action])=>'<p class="tip">'+escapeHtml(date+' · '+action)+'</p>').join('');
+    const stock = $('existing-stock');
+    stock.hidden = !same.length;
+    stock.textContent = same.length ? '已有 '+same.map(it=>it.quantity+it.unit+'（'+(it.location||'未定位')+(statusOf(it).expired?'，已过期':'')+'）').join('、') : '';
+    const showDates = !durable || !!($('item-expiry').value || $('item-finish').value);
+    $('item-dates').hidden = !showDates;
+    $('item-opening').hidden = durable && !$('item-open').value && !$('item-shelf').value;
+    const panel = $('type-details');
+    const kind=category+(tool?'-工具':'');
+    if (panel.dataset.category===kind) return;
+    panel.dataset.category=kind;
+    const fields = [['purchaseDate','购买日期','date']];
+    if(category==='数码文具') fields.push(['warranty','保修截止日期','date'],['accessories','配件']);
+    if(category==='衣物床品') fields.push(['season','季节'],['color','颜色']);
+    if(tool || category==='厨具') fields.push(['borrower','借给谁']);
+    const draft = $('item-form').typeDraft;
+    panel.querySelectorAll('input').forEach(input=>draft[input.name]=input.value);
+    panel.innerHTML=fields.map(([key,label,type])=>'<label>'+label+'<input name="'+key+'" type="'+(type||'text')+'"></label>').join('');
+    panel.querySelectorAll('input').forEach(input=>input.value=draft[input.name]??editing?.[input.name]??'');
+    $('item-dates').parentElement.querySelector('summary').textContent = durable?'购买与使用信息 · 选填':'日期与提醒 · 选填';
+  }
   function suggestLocation() {
     updateRestockField();
     const cat = KB.categoryById($('item-cat').value);
     const name = $('item-name').value.trim();
     const form = $('item-form');
+    itemFields(cat.id,name);
     if (!form.dataset.locationLocked) {
-      const previous = state.items.filter(it=>it.name===name && it.category===cat.id && it.location)
+      const previous = state.items.filter(it=>it.name.trim().toLowerCase()===name.toLowerCase() && it.category===cat.id && it.location)
         .sort((a,b)=>b.updatedAt-a.updatedAt)[0];
       const loc = KB.itemIllustration(name)?.label === '茶叶' ? '厨房-储物柜' : /被子|床单|枕头/.test(name) ? '卧室-二号衣柜' :
         /洗洁精|抹布|百洁布/.test(name) ? '厨房-杂物架' :
@@ -539,31 +602,40 @@
     e.preventDefault();
     const text = $('batch-text').value.trim();
     if (!text) return;
-    const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
+    const lines = text.split(/[、；;\n]+/).flatMap(line=>{
+      const columns=line.split(/[,，]/).map(t=>t.trim());
+      // 兼容原有“名称,数量,分类,位置”格式。
+      return columns.length>1 && !/^\d/.test(columns[1]) ? columns : [line];
+    }).map(l => l.trim()).filter(Boolean);
     let n = 0;
     const items = [];
     for (const line of lines) {
       const parts = line.split(/[,，\s]+/).filter(Boolean);
       if (!parts.length) continue;
-      const name = parts[0];
-      let qty = 1, cat = KB.classifyByName(name), loc = KB.categoryById(cat).loc, unit = '个';
-      if (parts[1] && /^\d+(\.\d+)?$/.test(parts[1])) { qty = Number(parts[1]); }
-      if (parts[2] && KB.categories.some(c => c.id === parts[2])) cat = parts[2];
-      loc = KB.categoryById(cat).loc;
-      if (parts[3] && KB.locations.includes(parts[3])) loc = parts[3];
+      const units=KB.units.join('|');
+      const match=parts[0].match(new RegExp('^(.+?)([0-9]+(?:[.][0-9]+)?)('+units+')$'));
+      const name=match?.[1] || parts.shift();
+      if (match) parts.shift();
+      const prev=lastItem(name);
+      const qty=match ? Number(match[2]) : /^[0-9]+(?:[.][0-9]+)?$/.test(parts[0]) ? Number(parts.shift()) : 1;
+      const unit=match?.[3] || (KB.units.includes(parts[0]) ? parts.shift() : prev?.unit || '个');
+      const cat=KB.categories.some(c=>c.id===parts[0]) ? parts.shift() : prev?.category || KB.classifyByName(name);
+      const loc=parts.join(' ') || (prev?.category===cat && prev.location) || KB.categoryById(cat).loc;
       const shelf = KB.categoryById(cat).shelf;
       items.push(makeItem({ name, quantity: qty, unit, category: cat, location: loc,
         expiryDate: shelf ? addDays(todayStr(), shelf) : '', member: state.settings.member }));
       n++;
     }
+    if (!n) return;
     (async () => {
-      for (const it of items) await DB.putItem(it);
+      if (!confirm('确认添加以下批次？\n'+items.map(i=>i.name+' × '+i.quantity+i.unit+' · '+i.location).join('\n'))) return;
+      await DB.commit(items.map(add=>({store:'items',add})));
       state.items = await DB.getAllItems(); markCalDirty();
       showSheet('sheet-batch', false);
       $('batch-text').value = '';
       toast('已批量添加 ' + n + ' 项');
       renderItems();
-    })();
+    })().catch(()=>toast('批量保存失败，未写入任何物品'));
   }
   function makeItem(o) {
     return Object.assign({
@@ -582,8 +654,10 @@
     const f = $('item-form');
     f.reset();
     f.scrollTop = 0;
+    $('item-history').open=false;
+    f.typeDraft={}; $('type-details').replaceChildren();delete $('type-details').dataset.category;
     f.querySelectorAll('.item-extra').forEach(d=>d.open=false);
-    f.dataset.categoryLocked = f.dataset.locationLocked = id ? '1' : '';
+    f.dataset.unitLocked = f.dataset.categoryLocked = f.dataset.locationLocked = id ? '1' : '';
     f.dataset.photo = '';
     f.dataset.art = '';
     delete f.dataset.artChosen;
@@ -645,6 +719,7 @@
       art: f.dataset.art || '',
       photo: f.dataset.photo || ''
     };
+    $('type-details').querySelectorAll('input').forEach(input=>data[input.name]=input.value.trim());
     if (!data.name) { toast('请填写物品名称'); return; }
     // 智能建议：填了开封日期但没填开封后保质期
     if (data.openDate && !data.shelfAfterOpen) {
@@ -658,8 +733,9 @@
     }
     if (state.editingId) {
       const old = state.items.find(x => x.id === state.editingId);
-      Object.assign(old, data, { updatedAt: Date.now() });
-      await DB.putItem(old);
+      const updated = {...old,...data,updatedAt:Date.now()};
+      await DB.putItem(updated);
+      offerItemUndo(old,updated);
       toast('已更新');
     } else {
       const it = makeItem(data);
@@ -695,6 +771,10 @@
   }
 
   // ---------- 渲染：物品列表 ----------
+  function toggleActions(card,open) {
+    card.classList.toggle('expanded',open);
+    card.querySelector('[data-act=more]').setAttribute('aria-expanded',String(open));
+  }
   function renderItems() {
     const f = state.filter;
     const pick = $('filter-location'), place = pick.value;
@@ -731,6 +811,7 @@
     box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = btn.dataset.id, act = btn.dataset.act;
+      if (act === 'more') toggleActions(btn.closest('.card'),btn.getAttribute('aria-expanded')!=='true');
       if (act === 'edit') openItemSheet(id);
       if (act === 'del') discardItem(id);
       if (act === 'used') finishItem(id);
@@ -761,11 +842,11 @@
         <div class="meta">${it.quantity}${escapeHtml(it.unit)}${expLine}</div>
         <div class="badges">${badges}</div>
       </div>
-      <div class="card-acts">
-        ${it.quantity>0 && !s.expired ? '<button data-act="used" data-id="'+escapeHtml(it.id)+'" title="用完" aria-label="用完">✓</button>' : ''}
-        <button data-act="buy" data-id="${it.id}" title="加入待购">🛒</button>
-        <button data-act="edit" data-id="${it.id}" title="编辑">✏️</button>
-        <button data-act="del" data-id="${it.id}" title="丢弃/过期">🗑️</button>
+      <div class="card-acts"><button data-act="more" aria-expanded="false">更多</button>
+        ${it.quantity>0 && !s.expired ? '<button data-act="used" data-id="'+escapeHtml(it.id)+'" title="用完" aria-label="用完">用完</button>' : ''}
+        <button data-act="buy" data-id="${it.id}" title="加入待购">待购</button>
+        <button data-act="edit" data-id="${it.id}" title="编辑">编辑</button>
+        <button data-act="del" data-id="${it.id}" title="丢弃/过期">丢弃</button>
       </div>
     </div>`;
   }
@@ -795,7 +876,8 @@
     $('hero-summary').textContent = counts.total ? '家中有 '+counts.total+' 批物品，'+state.shopping.filter(s=>!s.done).length+' 件待购' : '从记录第一件物品开始';
     const today = dayProgress(todayStr());
     const range = kcalEstimate(today.recs.flatMap(r=>r.foods||[]));
-    $('home-diet').innerHTML = '<h2>今日饮食</h2><p>'+ (today.foods.length ? escapeHtml(today.foods.join('、')) : '今天还没有记录饮食') +
+    const absent=['谷薯','蔬菜','水果','肉蛋','奶类','豆类','坚果','水产'].filter(g=>!today.foods.some(f=>foodGroup(f)===g));
+    $('home-diet').innerHTML = '<h2>今日饮食</h2>'+(today.recs.length?'<p class="tip">'+today.recs.length+' 条记录 · '+new Set(today.foods).size+' 种食物'+(absent.length?' · 暂未记录 '+absent.join('、'):'')+'</p>':'')+'<p>'+ (today.foods.length ? escapeHtml(today.foods.join('、')) : '今天还没有记录饮食') +
       '</p><button class="link-btn" id="go-week">'+(today.foods.length ? '热量粗估 '+range.join('–')+' kcal · ' : '')+'近七天 '+weekData().counts.size+' 种食物 ›</button>';
     $('go-week').onclick = () => showView('nutrition');
     // 日历同步卡片
@@ -914,8 +996,8 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
-    const file = art?.recipeSheet ? 'recipes/dish-'+art.recipeSheet+'.png' : 'items/'+art?.sheet+'.png';
-    if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'png')+'" alt="'+escapeHtml(art.label)+'">';
+    const file = art?.recipeSheet ? 'recipes/dish-'+art.recipeSheet+'.webp' : 'items/'+art?.sheet+'.webp';
+    if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'webp')+'" alt="'+escapeHtml(art.label)+'">';
     if (!art?.sheet && !art?.recipeSheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
     const offset = {
@@ -988,7 +1070,7 @@
     return categoryArt(label === '其他' ? '菜肴' : label, cls);
   }
 
-  // dishes.png 每行五格。每条规则中的关键词组需要同时出现，顺序不限。
+  // dishes.webp 每行五格。每条规则中的关键词组需要同时出现，顺序不限。
   const beef = /牛肉|肥牛|牛腩|牛柳|牛里脊|牛小排/;
   const dishRules = [
     ['烧烤牛肉', beef, /烧烤|炭烤|炭火|烤肉|烤牛|烤肥牛|烤箱|烤盘|BBQ/i],
@@ -1059,7 +1141,7 @@
   }
   function dishArt(recipe, cls, dish = matchDish(recipe)) {
     if (!dish) return recipeArt(recipeGroup(recipe), cls);
-    const image = dish.sheet ? 'dish-' + dish.sheet + '.png' : 'dishes.png';
+    const image = dish.sheet ? 'dish-' + dish.sheet + '.webp' : 'dishes.webp';
     const x = (dish.index % 5) * 25;
     const y = [1.5,26.5,50.5,74.5,98.5][Math.floor(dish.index / 5)];
     return `<span class="category-art ${cls}" role="img" aria-label="${dish.label}插画"><span style="background-image:url(./assets/recipes/${image});background-position:${x}% ${y}%" class="dish-art"></span></span>`;
@@ -1149,12 +1231,14 @@
     }
     if (recMineCat !== '全部') list = list.filter(r=>recipeGroup(r)===recMineCat);
     const order = $('cook-sort').value;
-    if (order) list.sort((a,b)=>(cookCount(b)-cookCount(a))*(order==='most'?1:-1));
+    if (order==='recent') list.sort((a,b)=>(b.cookedAt||0)-(a.cookedAt||0));
+    else if (order==='rated') list.sort((a,b)=>(b.rating||0)-(a.rating||0));
+    else if (order) list.sort((a,b)=>(cookCount(b)-cookCount(a))*(order==='most'?1:-1));
     const grid = $('rec-mine-grid');
     if (list.length) {
       grid.innerHTML = list.map(r => {
         const cover = (!r.cover && r.images && r.images.length) ? `<img src="${escapeHtml(r.images[0])}" alt="">` : dishArt(r, 'rec-cover');
-        return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))} · 做过 ${cookCount(r)} 次</div></div>`;
+        return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))} · 做过 ${cookCount(r)} 次${r.rating?' · ★'+Number(r.rating):''}${r.level?' · '+escapeHtml(r.level):''}</div></div>`;
       }).join('');
       // 历史收藏的外链可能过期，封面加载失败时也使用菜品插画。
       grid.querySelectorAll('.rec-card').forEach((card, i) => {
@@ -1204,6 +1288,7 @@
     if (r.note) html += '<p class="xm-panel">心得 · '+escapeHtml(r.note)+'</p>';
     if (r.tags?.length) html = '<div class="xm-chips">'+r.tags.map(t=>'<span class="chip">'+escapeHtml(t)+'</span>').join('')+'</div>'+html;
     html = '<span id="cook-stage" class="chip">'+escapeHtml(recipeStage(r))+'</span>'+html;
+    if(r.cookedAt) html='<p class="tip">上次下厨 · '+localDate(new Date(r.cookedAt))+'</p>'+html;
     const previous = lastCooked(r);
     if (previous) html = '<p class="tip">上次记餐 · ' + escapeHtml(previous) + '</p>' + html;
     html = '<div class="cook-counter"><strong id="cook-total">做过 '+cookCount(r)+' 次</strong><button id="cook-minus" aria-label="减一次">−</button><button id="cook-plus">做了一次 ＋</button></div><p class="tip">单独统计下厨次数，记餐不会加次数。</p>'+html;
@@ -1211,7 +1296,9 @@
     $('cook-minus').disabled = !cookCount(r);
     async function adjustCount(delta) {
       $('cook-plus').disabled = $('cook-minus').disabled = true;
-      const updated = {...r,cookCount:Math.max(0,cookCount(r)+delta),updatedAt:Date.now()};
+      const cookLog=[...(r.cookLog||[])];
+      if(delta>0) cookLog.push(Date.now()); else cookLog.pop();
+      const updated = {...r,cookLog,cookedAt:cookLog.at(-1)||0,cookCount:Math.max(0,cookCount(r)+delta),updatedAt:Date.now()};
       try {
         await DB.putRecipe(updated);
         Object.assign(r,updated);
@@ -1285,6 +1372,7 @@
       $('r-source').value = r.source || '';
       $('r-ing').value = (r.builtin ? recipeIngredientNames(r) : r.ingredients || []).join('\n');
       $('r-steps').value = (r.steps || []).join('\n');
+      $('r-rating').value = r.rating||0; $('r-level').value = r.level||'';
       $('r-count').value = cookCount(r);
       $('r-stage').value = r.stage || '';
       $('r-note').value = r.note || '';
@@ -1349,7 +1437,10 @@
     const id = $('recipe-edit-form').dataset.id;
     if (source && state.recipes.some(r => r.id !== id && r.source && sameSource(r.source, source)) &&
         !confirm('已经收藏过这个链接，仍要保存另一份吗？')) return;
+    const original=state.recipes.find(r=>r.id===id);
+    const cookLog=(original?.cookLog||[]).slice(0,Number($('r-count').value)||0);
     const rec = {
+      rating:Number($('r-rating').value)||0,level:$('r-level').value,cookLog,cookedAt:cookLog.at(-1)||0,
       id: id || ('rc-' + Date.now() + Math.random().toString(36).slice(2, 6)),
       cover: $('recipe-edit-form').dataset.cover || '',
       cookCount:Number($('r-count').value)||0, stage:$('r-stage').value, note:$('r-note').value.trim(),
@@ -2146,7 +2237,9 @@
             <button class="mini" data-buy="${it.id}">🛒待购</button></div>`;
         }).join('') + '</div>';
     };
-    const html = cycleHints() + sec('🔴 已过期', 'red', expired) + sec('🟠 临近过期', 'orange', expiring) + sec('🟡 需要补货', 'yellow', low);
+    const warranty=state.items.filter(i=>i.quantity>0 && i.warranty && daysLeft(i.warranty)>=0 && daysLeft(i.warranty)<=30);
+    const notice=warranty.length?'<div class="card-block"><h3>30 天内保修到期</h3>'+warranty.map(i=>'<p>'+escapeHtml(i.name)+' · '+escapeHtml(i.warranty)+'</p>').join('')+'</div>':'';
+    const html = notice + cycleHints() + sec('🔴 已过期', 'red', expired) + sec('🟠 临近过期', 'orange', expiring) + sec('🟡 需要补货', 'yellow', low);
     $('reminders-list').innerHTML = html || '<p class="empty">暂无提醒，棒极了！</p>';
     $('reminders-list').querySelectorAll('[data-buy]').forEach(b => b.addEventListener('click', () => addToShopping(b.dataset.buy)));
   }
@@ -2251,6 +2344,8 @@
 
   // ---------- 渲染：我的/设置 ----------
   function renderMe() {
+    renderBackupHint();
+    DB.getSetting('beforeImport').then(data=>{$('rollback-import').hidden=!data;});
     $('set-advance').value = state.settings.advanceDays;
     $('set-theme').value = state.settings.theme;
     $('set-notify').checked = state.settings.notify;
@@ -2311,6 +2406,62 @@
   }
 
   // ---------- 导出/导入/清空 ----------
+  function exportTable() {
+    const tabs = [
+      ['物品',['名称','分类','位置','数量','单位','价格','购买日期','开封日期','到期日期','备注'],state.items.map(i=>[i.name,i.category,i.location,i.quantity,i.unit,i.price,i.purchaseDate,i.openDate,i.expiryDate,i.note])],
+      ['菜谱',['名称','类别','制作次数','评分','难度','配料','步骤','来源','心得'],state.recipes.map(r=>[r.name,groupLabel(recipeGroup(r)),cookCount(r),r.rating||'',r.level,(r.ingredients||[]).join('、'),(r.steps||[]).join(' / '),r.source,r.note])],
+      ['饮食',['日期','餐次','原文','食物','热量估算下限 kcal','热量估算上限 kcal'],state.nutrition.map(n=>[n.date,n.meal,n.raw,(n.foods||[]).join('、'),...(n.foods?.length?kcalEstimate(n.foods):['',''])])],
+      ['浪费',['日期','物品','分类','金额'],state.events.filter(e=>e.type==='waste').map(e=>[e.date,e.itemName,e.category,e.value])]
+    ];
+    const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+
+      tabs.map(([name,header,rows])=>'<Worksheet ss:Name="'+name+'"><Table><Column ss:Width="112" ss:Span="'+(header.length-1)+'"/>'+
+        [header,...rows].map(row=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="'+(Number.isFinite(v)?'Number':'String')+'">'+escapeHtml(v??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'')+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet>').join('')+'</Workbook>';
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));
+    a.download='小满记录-'+todayStr()+'.xml';
+    a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  }
+  function checkGallery() {
+    const button=$('gallery-check'),result=$('gallery-result');
+    if(!navigator.serviceWorker?.controller || !window.MessageChannel) {
+      result.textContent='离线缓存尚未就绪，请联网刷新后重试。';return;
+    }
+    const channel=new MessageChannel();
+    let timer;
+    function end(message) {
+      clearTimeout(timer);channel.port1.close();button.disabled=false;result.textContent=message;
+    }
+    function watch() {
+      clearTimeout(timer);
+      timer=setTimeout(()=>end('检查超时，请联网刷新后重试。'),20000);
+    }
+    button.disabled=true;result.textContent='正在检查本机图库…';watch();
+    channel.port1.onmessage=({data})=>{
+      if(data.error) return end('无法读取缓存，请检查存储空间。');
+      watch();
+      const {checked,total,failed,repaired}=data;
+      result.textContent='已检查 '+checked+' / '+total;
+      if(checked!==total) return;
+      end('共 '+total+' 个文件，已修复 '+repaired+' 个。'+(failed?'还有 '+failed+' 个无法下载，请联网后重试。':'图库完整。'));
+      document.querySelectorAll('.unavailable img').forEach(img=>img.src=img.src);
+    };
+    navigator.serviceWorker.controller.postMessage({type:'repair-gallery'},[channel.port2]);
+  }
+
+  const dataStores=['items','recipes','shopping','nutrition','events'];
+  async function restoreImport() {
+    const snapshot=await DB.getSetting('beforeImport');
+    if(!snapshot || !confirm('恢复到 '+snapshot.date+' 导入前？导入后新增和修改的记录也会被覆盖，请先导出当前备份。')) return;
+    try {
+      const ops=[];
+      for(const store of [...dataStores,'settings']) {
+        ops.push({store,clear:true});
+        snapshot[store].forEach(put=>ops.push({store,put}));
+      }
+      await DB.commit(ops);
+      location.reload();
+    } catch {toast('恢复失败，当前数据已保留');}
+  }
   function backupBlob() {
     const data = { app: 'item-keeper', version: 2, nutritionProfile: state.nutritionProfile, exportedAt: new Date().toISOString(),
       items: state.items, shopping: state.shopping, events: state.events, recipes: state.recipes, nutrition: state.nutrition, settings: state.settings };
@@ -2348,11 +2499,18 @@
       try {
         const data = JSON.parse(reader.result);
         if (data.app !== 'item-keeper' || !Array.isArray(data.items)) throw Error('格式错误');
-        if (!confirm('按编号合并备份，覆盖相同编号的记录和备份中的设置，继续吗？')) return;
+
         const changes = [];
-        for (const store of ['items','recipes','shopping','nutrition','events']) {
+        for (const store of dataStores) {
+          if(data[store]!=null && !Array.isArray(data[store])) throw Error();
+          const ids=new Set();
           for (const record of data[store] || []) {
-            if (!record.id) throw Error('缺少编号');
+            if (!record.id || ids.has(record.id)) throw Error('编号无效');
+            ids.add(record.id);
+            if(['items','recipes','shopping'].includes(store) && typeof record.name!=='string') throw Error();
+            if(store==='items' && (!Number.isFinite(Number(record.quantity)) || record.quantity<0)) throw Error();
+            if(store==='recipes' && ['ingredients','steps','tags','images'].some(k=>record[k]!=null && !Array.isArray(record[k]))) throw Error();
+            if(['events','nutrition'].includes(store) && typeof record.date!=='string') throw Error();
             changes.push({store,put:record});
           }
         }
@@ -2368,7 +2526,20 @@
             !p.categories.every(c=>typeof c.id==='string')) throw Error('设置无效');
         const profile = {...state.nutritionProfile,...data.nutritionProfile};
         changes.push({store:'settings',put:{key:'nutritionProfile',value:profile}});
+        if(!Array.isArray(settings.members) || !settings.members.every(m=>typeof m==='string')) throw Error();
+        if(!confirm('导入 '+data.items.length+' 批物品、'+(data.recipes?.length||0)+' 道菜谱、'+(data.nutrition?.length||0)+' 条饮食记录。相同编号会被覆盖，本机会保留最近一次导入前的快照，继续吗？')) return;
+        const db=await DB.open();
+        const stores=[...dataStores,'settings'];
+        const tx=db.transaction(stores,'readonly');
+        const snapshot={date:new Date().toLocaleString()};
+        await Promise.all(stores.map(store=>new Promise((resolve,reject)=>{
+          const req=tx.objectStore(store).getAll();
+          req.onsuccess=()=>{snapshot[store]=store==='settings'?req.result.filter(r=>r.key!=='beforeImport'):req.result;resolve();};
+          req.onerror=()=>reject(req.error);
+        })));
+        changes.push({store:'settings',put:{key:'beforeImport',value:snapshot}});
         await DB.commit(changes);
+        clearTimeout(undoTimer); $('undo-delete').hidden=true; $('undo-delete').onclick=null;
         state.settings = settings; state.nutritionProfile = profile;
         updateChoices(); applyTheme(); buildMemberSelect(); buildMemberFilter();
         state.items = await DB.getAllItems(); markCalDirty();
@@ -2378,14 +2549,15 @@
         state.nutrition = await loadNutrition();
         renderMe(); toast('导入完成');
         renderItems();
-      } catch (err) { toast('导入失败：文件格式错误'); }
+      } catch (err) { toast(err.name==='QuotaExceededError'?'空间不足，无法保存导入前快照':'导入失败，请检查文件格式和存储空间'); }
     };
     reader.readAsText(file);
     e.target.value = '';
   }
   async function clearAll() {
     if (!confirm('确定清空全部物品、待购、统计和饮食记录？此操作不可恢复（请先导出备份）')) return;
-    await DB.clearItems(); await DB.clearShopping(); await DB.clearEvents(); await DB.clearNutrition();
+    await DB.commit([...['items','shopping','events','nutrition'].map(store=>({store,clear:true})),{store:'settings',remove:'beforeImport'}]);
+    $('rollback-import').hidden=true;
     state.items = []; state.shopping = []; state.events = []; state.nutrition = [];
     toast('已清空'); renderItems(); renderHome();
   }
@@ -2536,13 +2708,15 @@
     const first = month+'-01';
     const start = new Date(first+'T00:00:00');
     const next = localDate(new Date(start.getFullYear(), start.getMonth()+1, 1));
-    const recorded = new Set(state.nutrition.map(r => r.date));
+    const rows=state.nutrition.filter(r=>r.date.startsWith(month+'-'));
+    const recorded = new Set(rows.map(r=>r.date));
+    const foods = new Set(rows.flatMap(r=>r.foods||[]));
     let cells = [...'一二三四五六日'].map(d => '<span>'+d+'</span>').join('');
     cells += '<span></span>'.repeat((start.getDay()+6)%7);
     for (let d=first; d<next; d=addDays(d,1)) {
       cells += '<button data-date="'+d+'" '+(recorded.has(d)?'':'disabled')+'>'+Number(d.slice(-2))+'</button>';
     }
-    root.innerHTML = '<div class="month-nav"><button class="chip" data-prev>上月</button><b>'+month+'</b><button class="chip" data-next '+(month>=todayStr().slice(0,7)?'disabled':'')+'>下月</button></div><div class="month-days">'+cells+'</div>';
+    root.innerHTML = '<div class="month-nav"><button class="chip" data-prev>上月</button><b>'+month+'</b><button class="chip" data-next '+(month>=todayStr().slice(0,7)?'disabled':'')+'>下月</button></div><p class="tip">本月已记录 '+recorded.size+' 天 · '+rows.length+' 条 · '+foods.size+' 种食物</p><div class="month-days">'+cells+'</div>';
     root.onclick = e => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -2736,11 +2910,29 @@
     else if (view === 'view-recipes') renderRecipes();
     else renderNutrition();
   }
+  function offerItemUndo(old,updated,eventId) {
+    const button=$('undo-delete');
+    clearTimeout(undoTimer);
+    button.hidden=false;
+    button.textContent=(eventId?'已用完':'已修改')+' · 撤销';
+    button.onclick=async()=>{
+      button.hidden=true;
+      const current=(await DB.getAllItems()).find(i=>i.id===old.id);
+      if(!current || JSON.stringify(current)!==JSON.stringify(updated)) return toast('该物品已再次变动，无法撤销');
+      await DB.commit([{store:'items',put:old},...(eventId?[{store:'events',remove:eventId}]:[])]);
+      state.items=await DB.getAllItems();state.events=await DB.getAllEvents();
+      markCalDirty();showView(document.querySelector('.view.active').id.slice(5));
+      toast('已恢复');
+    };
+    undoTimer=setTimeout(()=>{button.hidden=true;button.onclick=null;},10000);
+  }
   async function finishItem(id) {
     const it = state.items.find(x=>x.id===id);
     if (!it || !confirm('将这一批「'+it.name+'」记为用完？')) return;
-    await DB.commit([{store:'items',put:{...it,quantity:0,updatedAt:Date.now()}},
-      {store:'events',put:{id:'use-'+Date.now(),type:'consume',finished:true,date:todayStr(),itemName:it.name,category:it.category}}]);
+    const updated={...it,quantity:0,updatedAt:Date.now()},eventId='use-'+Date.now();
+    await DB.commit([{store:'items',put:updated},
+      {store:'events',put:{id:eventId,type:'consume',finished:true,date:todayStr(),itemName:it.name,category:it.category}}]);
+    offerItemUndo(it,updated,eventId);
     state.items = await DB.getAllItems(); state.events = await DB.getAllEvents();
     markCalDirty(); renderItems();
     toast(needsRestock(it) ? '已用完，可加入待购' : '已记为用完');
@@ -2749,6 +2941,7 @@
   function renderBackupHint() {
     const button = $('backup-hint');
     const last = state.settings.personal.backup;
+    $('backup-date').textContent=last?'最近一次备份导出 · '+last:'尚未导出备份';
     button.hidden = !!last && daysLeft(last) > -30 || !(state.items.length || state.nutrition.length || state.recipes.some(r=>!r.builtin));
     button.textContent = last ? '上次备份 '+last+' · 导出最新备份' : '将记录和照片备份到本机 ›';
   }

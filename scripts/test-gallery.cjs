@@ -16,7 +16,7 @@ const context = vm.createContext({ window: {}, document });
 vm.runInContext(read('js/knowledge.js'), context);
 vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
-const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.png' : './assets/items/' + art.sheet + '.' + (art.ext || 'png');
+const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.webp' : './assets/items/' + art.sheet + '.' + (art.ext || 'webp');
 const { KB, ui } = context.window;
 assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 621);
 for (const art of KB.gallery) {

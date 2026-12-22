@@ -5,9 +5,9 @@ fs.mkdirSync(path.join(root,'previews'),{recursive:true});
 let failCamera=false;
 const server=http.createServer((req,res)=>{
  const rel=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
- if(failCamera && rel==='assets/items/camera.png')return res.writeHead(503).end();
- if(!/^(js\/|ocr\/|assets\/(?:app|items|recipes|docs)\/)?[\w.-]+\.(html|js|png|css|webmanifest|svg|gz)$/.test(rel)||!fs.existsSync(path.join(root,rel)))return res.writeHead(404).end();
- res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'application/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'})[rel.split('.').pop()]||'application/octet-stream');
+ if(failCamera && rel==='assets/items/camera.webp')return res.writeHead(503).end();
+ if(!/^(js\/|ocr\/|assets\/(?:app|items|recipes|docs)\/)?[\w.-]+\.(html|js|png|webp|css|webmanifest|svg|gz)$/.test(rel)||!fs.existsSync(path.join(root,rel)))return res.writeHead(404).end();
+ res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'application/javascript',svg:'image/svg+xml',webp:'image/webp',png:'image/png',webmanifest:'application/manifest+json'})[rel.split('.').pop()]||'application/octet-stream');
  fs.createReadStream(path.join(root,rel)).pipe(res);
 });
 async function test(){
@@ -26,7 +26,7 @@ async function test(){
  await p.waitForSelector('#home-plan button');
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));
- await nav('items');await p.locator('#items-list [data-act=buy]').first().click();
+ await nav('items');await p.locator('#items-list [data-act=more]').first().click();await p.locator('#items-list [data-act=buy]').first().click();
  await p.waitForFunction(async()=> (await DB.getAllShopping()).length>0);
  await nav('home');await p.waitForSelector('#home-shopping');
  assert(await p.evaluate(()=>document.querySelector('#home-shopping').offsetTop > document.querySelector('#home-alerts').offsetTop));
@@ -76,6 +76,7 @@ async function test(){
  }
  await p.click('#rd-edit');
  assert.equal(await p.inputValue('#r-count'),'2');
+ await p.selectOption('#r-rating','5');await p.selectOption('#r-level','简单');
  await p.fill('#r-count','5');await p.selectOption('#r-cat','🍰 甜品');
  await p.fill('#r-name','双皮奶');await p.selectOption('#r-stage','喜欢');await p.fill('#r-note','下次少放盐');
  await p.click('#recipe-edit-form [type=submit]');
@@ -116,6 +117,16 @@ async function test(){
    await p.fill('#item-name',name);
    await p.waitForFunction(n=>document.querySelector('#art-preview img')?.alt===n && document.querySelector('#art-preview img').naturalWidth>0,name);
  }
+ await p.fill('#item-name','相机');
+ await p.click('details:has(#item-expiry) summary');
+ assert.equal(await p.isVisible('#item-open'),false);
+ await p.fill('[name=accessories]','备用电池');
+ await p.fill('#item-name','衬衫');
+ await p.fill('[name=season]','夏季');
+ await p.fill('#item-name','相机');
+ assert.equal(await p.inputValue('[name=accessories]'),'备用电池');
+ await snap('camera-form');
+ await p.click('details:has(#item-expiry) summary');
  await p.fill('#item-name','车厘子');
  assert.equal(await p.inputValue('#item-cat'),'水果');
  assert.equal(await p.inputValue('#item-loc'),'冰箱-冷藏室');
@@ -151,12 +162,16 @@ async function test(){
  assert.equal(await p.inputValue('#item-loc'),'卧室-床头柜第二层');
  await p.fill('#item-name','测试牙刷');
  await p.click('#art-picker summary');await p.fill('#art-search','牙刷');
+ await p.selectOption('#item-unit','支');
  const art=await p.locator('#art-grid button').first().getAttribute('data-art');
  await p.locator('#art-grid button').first().click();
  await p.click('#item-form [type=submit]');
  await p.waitForSelector('#sheet-item',{state:'hidden'});
  await nav('home');await p.click('#quick-add');await p.fill('#item-name','测试牙刷');
  assert.equal(await p.getAttribute('#item-form','data-art'),art);
+ assert.equal(await p.inputValue('#item-unit'),'支');
+ assert.equal(await p.inputValue('#item-cat'),'其他');
+ assert.match(await p.textContent('#existing-stock'),/1支/);
  assert.equal(await p.locator('#loc-choice option[value="卧室-床头柜第二层"]').count(),1);
  await p.selectOption('#loc-choice','卧室-床头柜第二层');
  await p.fill('#item-loc','');
@@ -164,9 +179,22 @@ async function test(){
  assert.equal(await p.inputValue('#item-loc'),'');
  await p.click('#item-cancel');
  await p.evaluate(()=>navigator.serviceWorker.ready);
+ await nav('me');
+ await p.evaluate(async()=>{const key=(await caches.keys()).find(k=>k.startsWith('item-keeper'));await (await caches.open(key)).delete('./assets/items/camera.webp');});
+ const [download]=await Promise.all([p.waitForEvent('download'),p.click('#export-table')]);
+ const xml=fs.readFileSync(await download.path(),'utf8');
+ assert.equal(await p.evaluate(raw=>new DOMParser().parseFromString(raw,'application/xml').getElementsByTagName('Worksheet').length,xml),4);
+ await p.click('#gallery-check');
+ await p.waitForFunction(()=>document.querySelector('#gallery-result').textContent.includes('图库完整'),null,{timeout:20000});
+ assert.match(await p.textContent('#gallery-result'),/已修复 [1-9]/);
+ await p.click('#btn-batch');await p.fill('#batch-text','测试牛奶2盒，测试鸡蛋6个、测试抽纸 1 提 客厅');
+ await p.click('#batch-form [type=submit]');
+ await p.waitForSelector('#sheet-batch',{state:'hidden'});
+ assert(await p.evaluate(async()=> (await DB.getAllItems()).some(i=>i.name==='测试牛奶'&&i.unit==='盒'&&i.quantity===2)));
+ await nav('home');
  await ctx.setOffline(true);await p.reload();await p.waitForSelector('#home-plan button');
  await p.evaluate(async()=>{
-   const files=new Set(window.KB.gallery.map(art=>art.recipeSheet?'recipes/dish-'+art.recipeSheet+'.png':'items/'+art.sheet+'.'+(art.ext||'png')));
+   const files=new Set(window.KB.gallery.map(art=>art.recipeSheet?'recipes/dish-'+art.recipeSheet+'.webp':'items/'+art.sheet+'.'+(art.ext||'webp')));
    for(const file of files) {
      const img = new Image();
      img.src='./assets/'+file;
@@ -181,11 +209,20 @@ async function test(){
  await p.click('#item-form [type=submit]');
  await p.waitForSelector('#sheet-item',{state:'hidden'});
  assert.match(await p.textContent('#items-list'),/卫生间-镜柜/);
+ await p.click('#undo-delete');
+ await p.waitForFunction(()=>document.querySelector('#items-list').textContent.includes('卧室-床头柜第二层'));
  await nav('recipes');await p.click('[data-seg=mine]');
  await p.selectOption('#cook-filter','often');
  assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*5 次/);
  await nav('items');
- await p.locator('#items-list .card').filter({hasText:'测试牙刷'}).locator('[data-act=del]').click();
+ const card=p.locator('#items-list .card').filter({hasText:'测试牙刷'});
+ await card.locator('[data-act=more]').click();
+ await card.locator('[data-act=used]').click();
+ await p.waitForSelector('#undo-delete:has-text("已用完")');
+ await p.click('#undo-delete');
+ await p.waitForFunction(async()=> (await DB.getAllItems()).some(i=>i.name==='测试牙刷'&&i.quantity===1));
+ await card.locator('[data-act=more]').click();
+ await card.locator('[data-act=del]').click();
  await p.waitForFunction(async()=> (await DB.getAllEvents()).some(e=>e.itemName==='测试牙刷'&&e.type==='waste'));
  await nav('me');await p.click('#btn-stats');
  await p.locator('#waste-list summary').filter({hasText:'测试牙刷'}).click();
@@ -202,6 +239,12 @@ async function test(){
  await p.waitForSelector('#waste-list summary:has-text("测试红糖")',{state:'detached'});
  await p.click('#undo-delete');
  await p.waitForSelector('#waste-list summary:has-text("测试红糖")');
+ await nav('me');
+ await p.setInputFiles('#file-import',{name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({app:'item-keeper',items:[{id:'import-test',name:'导入测试',category:'其他',quantity:1}]}))});
+ await p.waitForSelector('#rollback-import');
+ await Promise.all([p.waitForEvent('load'),p.click('#rollback-import')]);
+ await p.waitForSelector('#home-plan button');
+ assert.equal(await p.evaluate(async()=> (await DB.getAllItems()).some(i=>i.id==='import-test')),false);
  failCamera=true;
  const isolated=await browser.newContext({viewport:{width:390,height:844}});
  const probe=await isolated.newPage();

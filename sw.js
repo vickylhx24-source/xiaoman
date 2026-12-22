@@ -1,14 +1,45 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v19';
+const CACHE = 'item-keeper-v20';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
   './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
-   './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.png', './assets/app/basket.png', './assets/app/categories.png', './assets/items/daily.png', './assets/items/wardrobe.png',
-  './assets/items/veg.png', './assets/items/fruit.png', './assets/items/protein.png', './assets/items/pantry.png', './assets/items/care.png', './assets/items/home.png', './assets/items/tools.png', './assets/recipes/dishes.png',
-  './assets/items/camera.png', './assets/items/essentials.png', './assets/items/greens.png', './assets/items/plants.png', './assets/items/orchard.png', './assets/items/grains.png', './assets/items/market.png', './assets/items/kitchen.png', './assets/items/clean.png', './assets/items/personal.png', './assets/items/staples.png', './assets/items/house.png', './assets/items/special.png',
-  './assets/recipes/dish-4.png', './assets/recipes/dish-7.png', './assets/recipes/dish-5.png', './assets/items/tea.png'
+   './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.webp', './assets/app/basket.webp', './assets/app/categories.webp', './assets/items/daily.webp', './assets/items/wardrobe.webp',
+  './assets/items/veg.webp', './assets/items/fruit.webp', './assets/items/protein.webp', './assets/items/pantry.webp', './assets/items/care.webp', './assets/items/home.webp', './assets/items/tools.webp', './assets/recipes/dishes.webp',
+  './assets/items/camera.webp', './assets/items/essentials.webp', './assets/items/greens.webp', './assets/items/plants.webp', './assets/items/orchard.webp', './assets/items/grains.webp', './assets/items/market.webp', './assets/items/kitchen.webp', './assets/items/clean.webp', './assets/items/personal.webp', './assets/items/staples.webp', './assets/items/house.webp', './assets/items/special.webp',
+  './assets/recipes/dish-4.webp', './assets/recipes/dish-7.webp', './assets/recipes/dish-5.webp', './assets/items/tea.webp'
 ];
+
+self.addEventListener('message',event=>{
+  if(event.data?.type!=='repair-gallery' || !event.ports[0]) return;
+  const port=event.ports[0];
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    const files=new Set(ASSETS.filter(p=>p.endsWith('.webp')||p.endsWith('tissue.svg')));
+    for(let i=1;i<=7;i++) files.add('./assets/recipes/dish-'+i+'.webp');
+    let repaired=0,failed=0,checked=0;
+    async function valid(response,path) {
+      if(!response?.ok || !response.headers.get('content-type')?.startsWith('image/')) return false;
+      try {
+        const blob=await response.blob();
+        if(path.endsWith('.svg')) return (await blob.text()).includes('<svg');
+        if(typeof createImageBitmap!=='function') return blob.size>0;
+        const bmp=await createImageBitmap(blob);bmp.close();return true;
+      } catch {return false;}
+    }
+    for(const path of files) {
+      try {
+        if(!await valid(await cache.match(path),path)){
+          const fresh=await fetch(path,{cache:'reload',signal:AbortSignal.timeout?.(10000)});
+          if(!await valid(fresh.clone(),path)) throw Error();
+          await cache.put(path,fresh);
+          repaired++;
+        }
+      } catch {failed++;}
+      port.postMessage({checked:++checked,total:files.size,repaired,failed});
+    }
+  })().catch(()=>port.postMessage({error:true})));
+});
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

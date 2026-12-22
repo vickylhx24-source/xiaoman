@@ -24,7 +24,7 @@ async function run() {
   await a.init();
   for(const d of a.dishes) {
     assert(w.Nutri.parseFoods(d.label).length, d.label);
-    assert(fs.existsSync(path.join(__dirname, '..','assets/recipes', d.sheet ? 'dish-'+d.sheet+'.png' : 'dishes.png')));
+    assert(fs.existsSync(path.join(__dirname, '..','assets/recipes', d.sheet ? 'dish-'+d.sheet+'.webp' : 'dishes.webp')));
   }
   assert.equal(a.state.items.length,0);
   assert.equal(a.state.nutrition.length,0);

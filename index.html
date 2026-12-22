@@ -29,7 +29,7 @@
         <div id="hero-date"></div>
         <h1 id="hero-greeting">今天好</h1>
         <div id="hero-summary"></div>
-        <img src="./assets/app/basket.png" alt="">
+        <img src="./assets/app/basket.webp" alt="">
       </div>
       <div class="actions">
         <button id="quick-add"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7L12 3L21 7V17L12 21L3 17Z M3 7L12 11L21 7 M12 11V21"/></svg>添加物品</button><button id="quick-eat"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3V9Q4 12 8 12Q12 12 12 9V3 M8 3V21 M19 21V3Q15 5 15 14H19"/></svg>记录饮食</button><button id="quick-save"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3H19V21L12 16L5 21Z M9 9H15 M12 6V12"/></svg>收藏菜谱</button>
@@ -134,7 +134,7 @@
         <div class="collection-filters">
         <select id="stage-filter" class="rec-search" aria-label="按状态筛选"><option value="">全部状态</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select>
         <select class="rec-search" id="cook-filter" aria-label="按做菜次数筛选"><option value="">全部次数</option><option value="done">做过 ≥ 1 次</option><option value="often">常做 ≥ 3 次</option><option value="never">未记录次数</option></select>
-        <select class="rec-search" id="cook-sort" aria-label="做菜次数排序"><option value="">默认排序</option><option value="most">做得最多</option><option value="least">做得最少</option></select>
+        <select class="rec-search" id="cook-sort" aria-label="做菜次数排序"><option value="">默认排序</option><option value="recent">最近做过</option><option value="rated">评分最高</option><option value="most">做得最多</option><option value="least">做得最少</option></select>
         </div>
         <div class="seg small scroll" id="rec-mine-cat"></div>
         <div id="rec-mine-grid" class="rec-grid"></div>
@@ -208,7 +208,12 @@
           <button id="custom-save" class="link-btn">添加</button>
           <div id="custom-list" class="tip"></div>
         </details>
+        <button id="gallery-check" class="block-btn">检查并修复图库</button>
+        <p id="gallery-result" class="tip" role="status"></p>
+        <p class="tip" id="backup-date"></p>
+        <button class="block-btn" id="rollback-import" hidden>恢复导入前的数据</button>
         <button id="backup-as" class="block-btn" hidden>另存备份到本地或网盘同步目录</button>
+        <button id="export-table" class="block-btn">导出 Excel 表格（XML）</button>
         <button id="btn-export" class="block-btn">⬇️ 导出备份(JSON)</button>
         <label class="block-btn outline">⬆️ 导入备份
           <input id="file-import" type="file" accept="application/json" hidden></label>
@@ -256,7 +261,7 @@
     <div class="sheet-head"><h2 id="item-title">添加物品</h2><button id="item-cancel" class="x">✕</button></div>
     <form id="item-form" class="sheet-body">
       <label>名称 · 必填<input id="item-name" required placeholder="如：纯牛奶"></label>
-      <div id="art-controls">
+      <div id="existing-stock" role="status" hidden></div><div id="art-controls">
         <div class="art-row">
           <span id="art-preview"></span><img id="item-photo-preview" class="thumb" alt="物品照片" style="display:none">
           <span id="art-label" aria-live="polite"></span>
@@ -276,10 +281,12 @@
       </div>
       <datalist id="loc-list"></datalist>
       <div class="two"><label>数量<input id="item-qty" type="number" min="0" step="0.5" value="1"></label><label>单位<select id="item-unit"></select></label></div>
+      <details id="item-history" class="xm-panel" hidden></details>
       <div id="item-suggestion" class="tip"></div>
       <details class="xm-panel item-extra"><summary>日期与提醒 · 选填</summary>
-        <div class="two"><label>到期日<input id="item-expiry" type="date"></label><label>预计用完<input id="item-finish" type="date"></label></div>
-        <div class="two"><label>开封日期<input id="item-open" type="date"></label><label>开封后保质期(天)<input id="item-shelf" type="number" min="0" placeholder="如：7"></label></div>
+        <div id="item-dates" class="two"><label>到期日<input id="item-expiry" type="date"></label><label>预计用完<input id="item-finish" type="date"></label></div>
+        <div id="item-opening" class="two"><label>开封日期<input id="item-open" type="date"></label><label>开封后保质期(天)<input id="item-shelf" type="number" min="0" placeholder="如：7"></label></div>
+        <div id="type-details"></div>
         <label>补货提醒<select id="item-restock"><option value="auto">按分类 · 仅日用品开启</option><option value="on">常用物品 · 开启</option><option value="off">不提醒</option></select></label>
         <label id="low-field">剩余数量不超过此值时提醒<input id="item-low" type="number" min="0" step="0.5" placeholder="默认 0，用完才提醒"></label>
         <p class="tip">预计用完日期仅供参考，不触发补货。</p>
@@ -299,8 +306,8 @@
   <div id="sheet-batch" class="sheet">
     <div class="sheet-head"><h2>小票/批量录入</h2><button id="batch-cancel" class="x">✕</button></div>
     <form id="batch-form" class="sheet-body">
-      <p class="tip">每行一件，格式：<b>名称 数量 分类 位置</b>（数量/分类/位置可省略，自动识别）。<br>例：<br>纯牛奶 2 盒 冰箱-冷藏室<br>抽纸 1 提 卫生间</p>
-      <textarea id="batch-text" rows="8" placeholder="在此粘贴多行…"></textarea>
+      <p class="tip">用顿号、分号或换行分隔，也可按以下格式：<b>名称 数量 分类 位置</b>（数量/分类/位置可省略，自动识别）。<br>例：<br>纯牛奶 2 盒 冰箱-冷藏室<br>抽纸 1 提 卫生间</p>
+      <textarea id="batch-text" rows="8" placeholder="牛奶2盒、鸡蛋6个、抽纸1包"></textarea>
       <button type="submit" class="block-btn primary">批量添加</button>
     </form>
   </div>
@@ -339,6 +346,8 @@
       <label>食材（每行一个，可带用量）<textarea id="r-ing" rows="4" placeholder="鸡蛋 2个&#10;牛奶 100ml&#10;吐司 2片"></textarea></label>
       <label>步骤（每行一步）<textarea id="r-steps" rows="5" placeholder="1. 吐司抹牛奶&#10;2. 烤箱180度10分钟"></textarea></label>
       <label>状态<select id="r-stage"><option value="">自动</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select></label>
+      <div class="two"><label>个人评分<select id="r-rating"><option value="0">暂未评分</option><option value="5">5 星</option><option value="4">4 星</option><option value="3">3 星</option><option value="2">2 星</option><option value="1">1 星</option></select></label>
+      <label>制作难度<select id="r-level"><option value="">未设置</option><option>简单</option><option>中等</option><option>复杂</option></select></label></div>
       <label>累计做过几次（可补录或更正）<input id="r-count" type="number" min="0" step="1" value="0"></label>
       <label>烹饪心得<textarea id="r-note" rows="2" placeholder="下次少放盐…"></textarea></label>
       <label>标签（逗号分隔，选填）<input id="r-tags" placeholder="早餐,烘焙"></label>

@@ -1,5 +1,5 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v23';
+const CACHE = 'item-keeper-v24';
 const ASSETS = [
   './js/spaces.js?v=23', './assets/app/spaces.png',
   './', './index.html', './styles.css?v=23',

@@ -90,7 +90,7 @@ async function test(){
  assert.equal(await p.locator('#items-list .card').count(),3);
  await nav('home');await p.click('#quick-add');await p.fill('#item-name','车厘子');
  assert.equal(await p.inputValue('#item-cat'),'水果');
- assert.equal(await p.inputValue('#loc-choice'),'冰箱-冷藏室');
+ assert.equal(await p.inputValue('#item-loc'),'冰箱-冷藏室');
  await p.waitForTimeout(2100);await snap('add-item');
  await p.click('details:has(#item-expiry) summary');
  for(const width of [320,390,430]){
@@ -116,9 +116,11 @@ async function test(){
  await p.fill('#item-name','测试牙刷');
  assert.equal(await p.inputValue('#item-cat'),'日用品');
  assert.equal(await p.inputValue('#item-loc'),'厨房-储物柜');
+ await p.fill('#item-loc','卧室-床头柜第二层');
  await p.selectOption('#item-cat','其他');
  await p.fill('#item-name','我的牙刷');
  assert.equal(await p.inputValue('#item-cat'),'其他');
+ assert.equal(await p.inputValue('#item-loc'),'卧室-床头柜第二层');
  await p.fill('#item-name','测试牙刷');
  await p.click('#art-picker summary');await p.fill('#art-search','牙刷');
  const art=await p.locator('#art-grid button').first().getAttribute('data-art');
@@ -127,10 +129,22 @@ async function test(){
  await p.waitForSelector('#sheet-item',{state:'hidden'});
  await nav('home');await p.click('#quick-add');await p.fill('#item-name','测试牙刷');
  assert.equal(await p.getAttribute('#item-form','data-art'),art);
+ assert.equal(await p.locator('#loc-choice option[value="卧室-床头柜第二层"]').count(),1);
+ await p.selectOption('#loc-choice','卧室-床头柜第二层');
+ await p.fill('#item-loc','');
+ await p.fill('#item-name','牙刷');
+ assert.equal(await p.inputValue('#item-loc'),'');
  await p.click('#item-cancel');
  await p.evaluate(()=>navigator.serviceWorker.ready);
  await ctx.setOffline(true);await p.reload();await p.waitForSelector('#home-plan button');
  await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/kcal/);
+ await nav('items');
+ await p.locator('#items-list .card').filter({hasText:'测试牙刷'}).locator('[data-act=edit]').click();
+ assert.equal(await p.inputValue('#item-loc'),'卧室-床头柜第二层');
+ await p.fill('#item-loc','卫生间-镜柜');
+ await p.click('#item-form [type=submit]');
+ await p.waitForSelector('#sheet-item',{state:'hidden'});
+ assert.match(await p.textContent('#items-list'),/卫生间-镜柜/);
  await nav('recipes');await p.click('[data-seg=mine]');
  await p.selectOption('#cook-filter','often');
  assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*5 次/);

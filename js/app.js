@@ -136,7 +136,8 @@
     };
     $('loc-choice').onchange = e => {
       $('item-form').dataset.locationLocked = '1';
-      setLocation(e.target.value === '__custom' ? '' : e.target.value, e.target.value === '__custom');
+      setLocation(e.target.value);
+      e.target.selectedIndex = 0;
     };
     $('item-loc').oninput = () => { $('item-form').dataset.locationLocked = '1'; };
     $('filter-location').onchange = renderItems;
@@ -347,11 +348,8 @@
   function buildCatSelect() {
     $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
   }
-  function setLocation(value, custom = false) {
+  function setLocation(value) {
     $('item-loc').value = value || '';
-    const typing = custom || (!!value && !KB.locations.includes(value));
-    $('item-custom-loc').hidden = !typing;
-    $('loc-choice').value = typing ? '__custom' : value || '';
   }
   function suggestLocation() {
     updateRestockField();
@@ -369,9 +367,12 @@
     $('item-suggestion').textContent = cat.shelf ? '未填到期日和开封日期时，按分类估算 '+cat.shelf+' 天，可在下方修改。' : '';
   }
   function buildLocationSelect() {
-    $('loc-choice').innerHTML = '<option value="">暂不设置</option>' + KB.locations.map(l=>'<option>'+escapeHtml(l)+'</option>').join('') + '<option value="__custom">自定义位置…</option>';
+    const recent = state.items.filter(i=>i.location).sort((a,b)=>b.updatedAt-a.updatedAt).map(i=>i.location);
+    const choices = [...new Set([...recent,...KB.locations])];
+    $('loc-choice').innerHTML = '<option value="" disabled selected>常用位置</option>' +
+      choices.map(l=>'<option value="'+escapeHtml(l)+'">'+escapeHtml(l)+'</option>').join('');
     const dl = $('loc-list');
-    if (dl) dl.innerHTML = KB.locations.map(l => `<option value="${escapeHtml(l)}"></option>`).join('');
+    if (dl) dl.innerHTML = choices.map(l => `<option value="${escapeHtml(l)}"></option>`).join('');
   }
   function buildUnitSelect() {
     $('item-unit').innerHTML = KB.units.map(u => `<option value="${u}">${u}</option>`).join('');
@@ -562,6 +563,7 @@
   // ---------- 物品表单 ----------
   function openItemSheet(id) {
     state.editingId = id;
+    buildLocationSelect();
     const f = $('item-form');
     f.reset();
     f.scrollTop = 0;

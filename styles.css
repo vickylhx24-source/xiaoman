@@ -473,7 +473,11 @@ body:has(.sheet.show) { overflow:hidden; }
 .month-days button:disabled { background:transparent; color:inherit; opacity:.55 }
 
 /* 物品录入与分组 */
-#custom-location[hidden],#item-custom-loc[hidden]{display:none}
+#custom-location[hidden]{display:none}
+.location-row{display:grid;grid-template-columns:minmax(0,1fr) 104px;align-items:end;gap:8px;margin-bottom:12px}
+#item-form .location-row label{margin:0}
+#item-form .location-row input,#item-form #loc-choice{height:44px}
+#item-form #loc-choice{width:100%;padding:0 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--primary);font-size:16px}
 #item-form .two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #item-form label,#item-form input,#item-form select{min-width:0;max-width:100%;box-sizing:border-box}
 #item-form input[type=date]{appearance:none;display:block;width:100%;min-height:44px;text-align:left}

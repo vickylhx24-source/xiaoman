@@ -323,7 +323,9 @@
       <label>步骤（每行一步）<textarea id="r-steps" rows="5" placeholder="1. 吐司抹牛奶&#10;2. 烤箱180度10分钟"></textarea></label>
       <label>标签（逗号分隔，选填）<input id="r-tags" placeholder="早餐,烘焙"></label>
       <label>分类（默认自动，也可手动调整）<select id="r-cat"></select></label>
-      <label>图片（可多张，自动压缩）<input id="r-imgs" type="file" accept="image/*" multiple></label>
+      <div id="r-fallback" class="tip"></div>
+      <p id="r-import-note" class="tip" hidden></p>
+      <label>图片（可多选，也可直接粘贴截图）<input id="r-imgs" type="file" accept="image/*" multiple></label>
       <div id="r-img-preview" class="img-grid"></div>
       <div class="sheet-actions">
         <button type="button" id="recipe-edit-del" class="block-btn danger" style="display:none">删除</button>
@@ -336,10 +338,12 @@
   <div id="sheet-recipe-link" class="sheet">
     <div class="sheet-head"><h2>从链接保存菜谱</h2><button id="recipe-link-cancel" class="x">✕</button></div>
     <form id="recipe-link-form" class="sheet-body">
-      <p class="tip">粘贴小红书/抖音等分享链接。若你在「我的」配置了抓取代理，将自动提取标题与图片；否则可手动填写，或用下方「智能提取」粘贴笔记正文自动拆分食材/步骤。</p>
-      <label>分享链接<input id="r-link" placeholder="https://www.xiaohongshu.com/..."></label>
-      <button type="submit" class="block-btn primary">获取菜谱</button>
-      <div id="r-link-result"></div>
+      <p class="tip">直接粘贴整段分享文案，小满会拆出标题和链接。配置抓取代理后还会尝试读取公开图片。</p>
+      <label>分享文案或链接<textarea id="r-link" rows="4" placeholder="现发同款烧烤牛肉大揭秘！减脂也能吃得好～ https://xhslink.com/…"></textarea></label>
+      <div id="r-link-result" class="tip" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+      <label>补充截图（选填，支持粘贴或多选）<input id="r-share-files" type="file" accept="image/*" multiple></label>
+      <div id="r-share-count" class="tip" aria-live="polite"></div>
+      <button id="r-fetch" type="submit" class="block-btn primary">获取菜谱</button>
       <hr class="sep">
       <label>智能提取：粘贴笔记正文（自动识别食材与步骤）<textarea id="r-paste" rows="6" placeholder="把小红书笔记里的文字复制到这里…"></textarea></label>
       <button type="button" id="r-extract" class="block-btn outline">智能拆分食材/步骤</button>

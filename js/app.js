@@ -180,9 +180,32 @@
     // 菜谱分类下拉（自动 + 各食材大类 + 其他），由 RECIPE_GROUPS 生成
     $('r-cat').innerHTML = ['auto', ...Object.keys(RECIPE_GROUPS), '📦 其他']
       .map(o => `<option value="${escapeHtml(o)}">${o === 'auto' ? '🤖 自动（按食材）' : escapeHtml(o)}</option>`).join('');
-    $('recipe-link-cancel').addEventListener('click', () => showSheet('sheet-recipe-link', false));
+    $('recipe-link-cancel').addEventListener('click', () => {
+      linkVersion++;
+      shareFiles = [];
+      showSheet('sheet-recipe-link', false);
+    });
     $('recipe-link-form').addEventListener('submit', onRecipeLinkSubmit);
-    $('r-extract').addEventListener('click', smartExtract);
+    $('r-extract').addEventListener('click', () => importRecipe(true));
+    for (const id of ['r-link', 'r-paste']) $(id).addEventListener('input', previewShare);
+    $('r-share-files').addEventListener('change', e => {
+      shareFiles = Array.from(e.target.files);
+      previewShare();
+    });
+    for (const id of ['r-name','r-ing','r-cat']) $(id).addEventListener('input', renderRecipeFallback);
+    document.addEventListener('paste', e => {
+
+      const files = Array.from(e.clipboardData?.files || []).filter(f => f.type.startsWith('image/'));
+      if (!files.length) return;
+      if ($('sheet-recipe-link').classList.contains('show')) {
+        e.preventDefault();
+        shareFiles.push(...files);
+        previewShare();
+      } else if ($('sheet-recipe-edit').classList.contains('show')) {
+        e.preventDefault();
+        appendRecipeImages(files);
+      }
+    });
 
     // 图片大图浏览（灯箱）控件
     const iv = $('img-viewer');
@@ -836,7 +859,7 @@
   function recipeGroup(r) {
     if (r && r.category) return r.category; // 手动指定的分类优先
     const names = recipeIngredientNames(r);
-    if (!names.length) return '📦 其他';
+    if (!names.length && r.name) names.push(r.name);
     for (const g in RECIPE_GROUPS) {
       if (names.some(n => RECIPE_GROUPS[g].some(k => n.includes(k)))) return g;
     }
@@ -935,7 +958,7 @@
     const needText = ingNames.join('、') || '—';
     html += `<p class="recipe-needs">🥗 需要：${escapeHtml(needText)}</p>`;
     if (r.source) {
-      let su = String(r.source).trim();
+      let su = parseRecipeShare(String(r.source)).url || String(r.source).trim();
       if (!/^https?:\/\//i.test(su)) su = 'https://' + su;
       html += `<p class="tip">🔗 <a class="recipe-src-link" href="${escapeHtml(su)}" target="_blank" rel="noopener noreferrer">查看来源</a></p>`;
     }
@@ -988,6 +1011,7 @@
   let editImages = [];
   function openRecipeEdit(id) {
     const f = $('recipe-edit-form');
+    $('r-import-note').hidden = true;
     f.reset();
     editImages = [];
     $('r-img-preview').innerHTML = '';
@@ -1010,17 +1034,30 @@
       $('recipe-edit-del').style.display = 'none';
     }
     f.dataset.id = id || '';
+    renderRecipeFallback();
     showSheet('sheet-recipe-edit', true);
   }
   async function onRecipeImages(e) {
     const files = Array.from(e.target.files || []);
-    for (const file of files) {
-      try { const d = await compressImageFile(file); editImages.push(d); } catch (_) {}
-    }
-    renderEditImages();
     e.target.value = '';
+    await appendRecipeImages(files);
+  }
+  async function appendRecipeImages(files) {
+    const target = editImages;
+    for (const file of files) {
+      try { target.push(await compressImageFile(file)); }
+      catch { toast('图片读取失败，请换一张'); }
+    }
+    if (target === editImages) renderEditImages();
+  }
+  function renderRecipeFallback() {
+    const cat = $('r-cat').value;
+    const group = recipeGroup({ name: $('r-name').value, category: cat === 'auto' ? '' : cat,
+      ingredients: $('r-ing').value.split('\n') });
+    $('r-fallback').innerHTML = editImages.length ? '' : recipeArt(group, 'thumb') + ' ' + escapeHtml(groupLabel(group));
   }
   function renderEditImages() {
+    renderRecipeFallback();
     $('r-img-preview').innerHTML = editImages.map((src, i) =>
       `<div class="img-thumb"><img src="${src}" alt=""><button type="button" class="x" data-idx="${i}">✕</button></div>`).join('');
     $('r-img-preview').querySelectorAll('.x').forEach(b => b.addEventListener('click', () => {
@@ -1034,7 +1071,8 @@
     const ingredients = $('r-ing').value.split('\n').map(s => s.trim()).filter(Boolean);
     const steps = $('r-steps').value.split('\n').map(s => s.trim()).filter(Boolean);
     const tags = $('r-tags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
-    const source = $('r-source').value.trim();
+    const rawSource = $('r-source').value.trim();
+    const source = parseRecipeShare(rawSource).url || rawSource;
     const cat = $('r-cat').value;
     const id = $('recipe-edit-form').dataset.id;
     const rec = {
@@ -1059,96 +1097,142 @@
   }
 
   // ---------- 从链接保存（小红书等）----------
-  function openRecipeLink() { showSheet('sheet-recipe-link', true); $('r-link').value = ''; $('r-paste').value = ''; $('r-link-result').innerHTML = ''; }
+  // 分享口令和推广尾巴只在本地处理，代理只接收提取出来的 URL。
+  function parseRecipeShare(raw) {
+    const text = raw.replace(/\\([:/~])/g, '$1').trim();
+    const match = text.split(/复制后前往|复制后打开/)[0].match(/https?:\/\/[^\s<>"，。！？、【】“”]+/i);
+    if (!match) return { url: '', title: '' };
+    const url = match[0].replace(/[.,;!）)\]】；\\]+$/, '');
+    try {
+      const parsed = new URL(url);
+      if (!parsed.hostname || parsed.username || parsed.password) throw Error();
+    } catch { return { url: '', title: '' }; }
+    const before = text.slice(0, match.index).trim();
+    const after = text.slice(match.index + match[0].length).trim();
+    const title = (before || after).split(/复制后|复制此|打开【?小红书|点击链接|好内容不容错过|[\r\n]/)[0]
+      .replace(/^\s*(?:\d+\s+)?[^！\n]*?发布了(?:一篇)?(?:笔记|视频)[，,:：]?\s*/, '')
+      .replace(/(?:快来看看吧|快来看|点击查看)[！!~～]*$/, '').trim();
+    return { url, title };
+  }
+  let linkVersion = 0, shareFiles = [];
+  function openRecipeLink() {
+    shareFiles = [];
+    linkVersion++;
+    $('recipe-link-form').reset();
+    $('r-share-count').textContent = '';
+    $('r-link-result').textContent = '';
+    $('r-fetch').disabled = false;
+    showSheet('sheet-recipe-link', true);
+  }
+  function previewShare() {
+    linkVersion++;
+    $('r-fetch').disabled = false;
+    $('r-share-count').textContent = shareFiles.length ? '已选 ' + shareFiles.length + ' 张，第一张将作为封面' : '';
+    const { title, url } = parseRecipeShare($('r-link').value);
+    $('r-link-result').textContent = url ? [title, url].filter(Boolean).join('\n') : '';
+  }
   async function onRecipeLinkSubmit(e) {
     e.preventDefault();
-    const url = $('r-link').value.trim();
-    if (!url) { toast('请粘贴链接'); return; }
+    await importRecipe(false);
+  }
+  async function importRecipe(textOnly) {
+    const { url, title } = parseRecipeShare($('r-link').value);
+    const body = $('r-paste').value.trim();
+    if (!url && !body && !shareFiles.length) { toast('请粘贴含网址的分享文案或笔记正文'); return; }
+    if (textOnly && !body) { toast('请先粘贴笔记正文'); return; }
+    const version = ++linkVersion;
     const proxy = state.settings.recipeProxy;
-    if (proxy) {
-      toast('正在抓取…');
+    let data = {}, images = [], message = '';
+    if (url && proxy && !textOnly) {
+      $('r-fetch').disabled = true;
+      $('r-link-result').textContent = '正在读取公开内容…';
       try {
-        const r = await fetchFromProxy(proxy, url);
-        $('r-name').value = r.title || '';
-        $('r-source').value = url;
-        $('r-ing').value = (r.ingredients || []).join('\n');
-        $('r-steps').value = (r.steps || []).join('\n');
-        editImages = [];
-        if (r.images && r.images.length) await loadProxyImages(r.images);
-        renderEditImages();
-        $('recipe-edit-form').dataset.id = '';
-        showSheet('sheet-recipe-link', false);
-        showSheet('sheet-recipe-edit', true);
-        return;
-      } catch (err) {
-        $('r-link-result').innerHTML = '<p class="tip">自动抓取失败：' + escapeHtml((err && err.message) || err) + '。可手动填写，或用下方「智能提取」。</p>';
+        data = await fetchFromProxy(proxy, url);
+        if (version !== linkVersion) return;
+        if (!shareFiles.length) images = await loadProxyImages(data.images);
+        if (!images.length) message = '没有可用的公开图片';
+      } catch {
+        message = '未能读取公开页面，已保留分享信息';
+      } finally {
+        if (version === linkVersion) $('r-fetch').disabled = false;
       }
-    } else {
-      $('r-link-result').innerHTML = '<p class="tip">未配置抓取代理，已为你打开手动表单；也可把笔记正文粘贴到下方「智能提取」自动拆分。</p>';
+    } else if (url && !textOnly) message = '未配置抓取代理，已在本地解析分享文案';
+    if (version !== linkVersion) return;
+    if (shareFiles.length) {
+      $('r-fetch').disabled = true;
+      $('r-link-result').textContent = '正在压缩图片…';
+      for (const file of shareFiles) {
+        try { images.push(await compressImageFile(file)); }
+        catch { message = '部分图片无法读取，请重新选择'; }
+        if (version !== linkVersion) return;
+      }
+      shareFiles = [];
+      $('r-share-files').value = '';
     }
-    $('r-name').value = '';
-    $('r-source').value = url;
-    $('r-ing').value = '';
-    $('r-steps').value = '';
-    editImages = [];
-    renderEditImages();
-    $('recipe-edit-form').dataset.id = '';
+    const parsed = parseRecipeText(body || data.text || '');
     showSheet('sheet-recipe-link', false);
-    showSheet('sheet-recipe-edit', true);
+    openRecipeEdit(null);
+    $('r-name').value = data.title || title;
+    $('r-source').value = url;
+    $('r-ing').value = (!body && data.ingredients?.length ? data.ingredients : parsed.ing).join('\n');
+    $('r-steps').value = (!body && data.steps?.length ? data.steps : parsed.steps).join('\n');
+    editImages = images;
+    renderEditImages();
+    $('r-import-note').textContent = images.length ? '已导入 ' + images.length + ' 张图片' + (message.includes('部分图片') ? '，' + message : '') :
+      [message, '先用分类插画，可粘贴截图或从相册补图。'].filter(Boolean).join('。');
+    $('r-import-note').hidden = false;
   }
   async function fetchFromProxy(proxy, url) {
-    const sep = proxy.indexOf('?') >= 0 ? '&' : '?';
-    const resp = await fetch(proxy + sep + 'url=' + encodeURIComponent(url), { cache: 'no-store' });
+    const endpoint = new URL(proxy, location.href);
+    endpoint.searchParams.set('url', url);
+    const resp = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
-    const images = Array.isArray(data.images) ? data.images : (data.image ? [data.image] : []);
-    const ingredients = Array.isArray(data.ingredients) ? data.ingredients
-      : (data.ingredientsText ? [data.ingredientsText] : []);
-    const steps = Array.isArray(data.steps) ? data.steps : (data.text ? splitSteps(data.text) : []);
-    return { title: data.title || data.name || '', images, ingredients, steps, text: data.text || '' };
+    const title = String(data.title || data.name || '').trim().replace(/\s*[-_]\s*小红书$/, '');
+    if (/^(小红书(?:\s*[-_].*)?|登录|安全验证|访问受限|验证码)$/.test(title)) return { images: [] };
+    return {
+      title,
+      images: Array.isArray(data.images) ? data.images : [data.image],
+      ingredients: Array.isArray(data.ingredients) ? data.ingredients : [],
+      steps: Array.isArray(data.steps) ? data.steps : [],
+      text: [data.ingredientsText, data.text].filter(Boolean).join('\n')
+    };
   }
   async function loadProxyImages(urls) {
-    for (const u of urls.slice(0, 6)) {
+    const images = await Promise.all([...new Set(urls)].filter(u => typeof u === 'string' &&
+      /^(https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(u)).slice(0, 6).map(async u => {
       try {
-        const r = await fetch(u, { mode: 'cors' });
+        const r = await fetch(u, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000) });
+        if (!r.ok || !/^image\/(png|jpe?g|webp|gif|avif)/i.test(r.headers.get('content-type'))) return;
         const blob = await r.blob();
-        const d = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
-        editImages.push(d);
-      } catch (_) { editImages.push(u); }
-    }
-  }
-  function smartExtract() {
-    const text = $('r-paste').value;
-    if (!text) { toast('请粘贴笔记正文'); return; }
-    const { ing, steps } = parseRecipeText(text);
-    $('r-ing').value = ing.join('\n');
-    $('r-steps').value = steps.join('\n');
-    toast('已智能拆分 ' + ing.length + ' 种食材、' + steps.length + ' 步');
+        if (blob.size && blob.size <= 10000000) return await compressImageFile(blob);
+      } catch { /* 不把无法读取的临时地址存成封面 */ }
+    }));
+    return images.filter(Boolean);
   }
   function parseRecipeText(text) {
-    const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
     const ing = [], steps = [];
-    let mode = null;
-    const ingKw = /(食材|用料|原料|材料|准备)/;
-    const stepKw = /(步骤|做法|制作|流程|方法|教程)/;
-    const unitRe = /[个只片块斤克gml斤两把根勺匙杯瓶袋盒颗粒张块只尾瓣]|ml|g/i;
-    for (const l of lines) {
-      if (ingKw.test(l)) { mode = 'ing'; continue; }
-      if (stepKw.test(l)) { mode = 'step'; continue; }
-      if (/^(\d+[\.、]|[一二三四五六七八九十]+[、.])/.test(l)) {
-        steps.push(l.replace(/^(\d+[\.、]|[一二三四五六七八九十]+[、.])\s*/, '')); mode = 'step'; continue;
+    let section = '';
+    for (let line of text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
+      const header = line.match(/^[^\p{L}\d]*(食材|用料|原料|材料|配料|步骤|做法|制作流程|制作方法|教程)(?:[：:\s]+|$)/u);
+      if (header) {
+        section = /食材|用料|原料|材料|配料/.test(header[1]) ? 'ing' : 'steps';
+        line = line.slice(header[0].length).trim();
       }
-      if (mode === 'step') { steps.push(l); continue; }
-      if (mode === 'ing') { ing.push(l); continue; }
-      if (/[\d一二三四五六七八九十]/.test(l) && unitRe.test(l)) ing.push(l);
-      else if (l.length < 20 && !/[，,。；;、]/.test(l)) ing.push(l);
-      else steps.push(l);
+      if (!line || /^#/.test(line)) continue;
+      const number = /^(?:步骤\s*)?(?:\d+|[一二三四五六七八九十]+)[.、:：)）]\s*/;
+      if (number.test(line)) {
+        section = 'steps';
+        line = line.replace(number, '');
+      }
+      if (section === 'ing' || (!section && /\d+\s*(克|斤|个|勺|g|ml|毫升|片|根|瓣)/i.test(line))) {
+        ing.push(...line.split(/[，,、；;]/).map(x => x.trim()).filter(Boolean));
+      } else if (!section && line.length < 12 && !/[炒煎焖煮烤蒸切加放拌，。]/.test(line)) ing.push(line);
+      else steps.push(line);
     }
     return { ing, steps };
   }
-  function splitSteps(text) {
-    return text.split(/\n+/).map(s => s.trim()).filter(Boolean);
-  }
+
   function compressImageFile(file, max = 1000, q = 0.6) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

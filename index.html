@@ -76,7 +76,7 @@
 
     <!-- 提醒 -->
     <section id="view-reminders" class="view">
-      <div class="card-block"><p class="tip">🔔 已过期=红，临近过期(自定义提前天数)=橙，库存不足=黄。点 🛒 可一键加入待购清单。</p></div>
+      <div class="card-block"><p class="tip">🔔 已过期=红，临近过期(自定义提前天数)=橙，需要补货=黄。点 🛒 可一键加入待购清单。</p></div>
       <div id="reminders-list" class="list"></div>
     </section>
 
@@ -126,7 +126,11 @@
         <h2>🍽️ 全部菜谱</h2>
         <input id="rec-search" class="rec-search" type="search" placeholder="🔍 搜索菜名 / 食材 / 标签…">
         <button id="btn-add-recipe" class="block-btn primary">＋ 新增 / 从链接保存菜谱</button>
+        <div class="collection-filters">
         <select id="stage-filter" class="rec-search" aria-label="按状态筛选"><option value="">全部状态</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select>
+        <select class="rec-search" id="cook-filter" aria-label="按做菜次数筛选"><option value="">全部次数</option><option value="done">做过 ≥ 1 次</option><option value="often">常做 ≥ 3 次</option><option value="never">未记录次数</option></select>
+        <select class="rec-search" id="cook-sort" aria-label="做菜次数排序"><option value="">默认排序</option><option value="most">做得最多</option><option value="least">做得最少</option></select>
+        </div>
         <div class="seg small scroll" id="rec-mine-cat"></div>
         <div id="rec-mine-grid" class="rec-grid"></div>
       </div>
@@ -261,13 +265,15 @@
         </details>
       </div>
       <div class="two"><label>分类<select id="item-cat"></select></label><label>存放位置<select id="loc-choice"></select></label></div>
-      <label id="custom-location" hidden>自定义位置<input id="item-loc" list="loc-list" placeholder="输入位置"><datalist id="loc-list"></datalist></label>
+      <label id="item-custom-loc" hidden>自定义位置<input id="item-loc" list="loc-list" placeholder="输入位置"><datalist id="loc-list"></datalist></label>
       <div class="two"><label>数量<input id="item-qty" type="number" min="0" step="0.5" value="1"></label><label>单位<select id="item-unit"></select></label></div>
       <div id="item-suggestion" class="tip"></div>
       <details class="xm-panel item-extra"><summary>日期与提醒 · 选填</summary>
         <div class="two"><label>到期日<input id="item-expiry" type="date"></label><label>预计用完<input id="item-finish" type="date"></label></div>
         <div class="two"><label>开封日期<input id="item-open" type="date"></label><label>开封后保质期(天)<input id="item-shelf" type="number" min="0" placeholder="如：7"></label></div>
-        <label>低库存提醒阈值（≤此数量提醒）<input id="item-low" type="number" min="0" step="0.5" placeholder="如：1"></label>
+        <label>补货提醒<select id="item-restock"><option value="auto">按分类 · 仅日用品开启</option><option value="on">常用物品 · 开启</option><option value="off">不提醒</option></select></label>
+        <label id="low-field">剩余数量不超过此值时提醒<input id="item-low" type="number" min="0" step="0.5" placeholder="默认 0，用完才提醒"></label>
+        <p class="tip">预计用完日期仅供参考，不触发补货。</p>
       </details>
       <details class="xm-panel item-extra"><summary>价格、备注与更多 · 选填</summary>
         <div class="two"><label>价格(¥)<input id="item-price" type="number" min="0" step="0.01" placeholder="选填"></label><label>使用者<select id="item-member"></select></label></div>
@@ -324,6 +330,7 @@
       <label>食材（每行一个，可带用量）<textarea id="r-ing" rows="4" placeholder="鸡蛋 2个&#10;牛奶 100ml&#10;吐司 2片"></textarea></label>
       <label>步骤（每行一步）<textarea id="r-steps" rows="5" placeholder="1. 吐司抹牛奶&#10;2. 烤箱180度10分钟"></textarea></label>
       <label>状态<select id="r-stage"><option value="">自动</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select></label>
+      <label>累计做过几次（可补录或更正）<input id="r-count" type="number" min="0" step="1" value="0"></label>
       <label>烹饪心得<textarea id="r-note" rows="2" placeholder="下次少放盐…"></textarea></label>
       <label>标签（逗号分隔，选填）<input id="r-tags" placeholder="早餐,烘焙"></label>
       <label>分类（默认自动，也可手动调整）<select id="r-cat"></select></label>

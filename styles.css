@@ -473,7 +473,7 @@ body:has(.sheet.show) { overflow:hidden; }
 .month-days button:disabled { background:transparent; color:inherit; opacity:.55 }
 
 /* 物品录入与分组 */
-#custom-location[hidden]{display:none}
+#custom-location[hidden],#item-custom-loc[hidden]{display:none}
 #item-form .two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #item-form label,#item-form input,#item-form select{min-width:0;max-width:100%;box-sizing:border-box}
 #item-form input[type=date]{appearance:none;display:block;width:100%;min-height:44px;text-align:left}
@@ -494,3 +494,12 @@ body:has(.sheet.show) { overflow:hidden; }
 #items-list .card-top{flex-wrap:wrap}
 #items-list .badges:empty{display:none}
 @media(max-width:360px){#item-form .item-extra .two{grid-template-columns:100%}#items-list .card-acts{grid-template-columns:repeat(2,34px)}}
+
+#low-field[hidden]{display:none}
+.collection-filters{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:6px}
+.collection-filters select{min-width:0;padding:9px 4px;font-size:13px}
+.cook-counter{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:14px;padding:12px;flex-wrap:wrap}
+.cook-counter strong{margin-right:auto;color:var(--primary)}
+.cook-counter button{background:var(--card);border:none;min-width:42px;min-height:42px;border-radius:12px;color:var(--text);font-size:15px}
+#cook-plus{background:#21694d;color:white;padding:0 12px}
+.cook-counter button:disabled{opacity:.4}

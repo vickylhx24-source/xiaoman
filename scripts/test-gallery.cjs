@@ -18,7 +18,7 @@ vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
 const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.png' : './assets/items/' + art.sheet + '.' + (art.ext || 'png');
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 264);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 579);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
   assert(ui.itemThumbnail('', '', art.id).includes(artPath(art)));
@@ -31,13 +31,34 @@ for (const [name, label] of Object.entries({
 })) assert.equal(KB.itemIllustration(name)?.label, label, name);
 for (const [name,category] of Object.entries({车厘子:'水果',牛奶:'蛋奶',鸡蛋:'蛋奶',竹笋:'蔬菜肉类',牙刷:'日用品',羽绒服:'衣物床品',口红:'美妆',炒锅:'厨具',未知物品:'其他'})) assert.equal(KB.classifyByName(name),category,name);
 for (const name of ['胡萝卜','黄萝卜','白萝卜']) assert.equal(KB.itemIllustration(name).label,name);
+for (const [name,expected] of Object.entries({
+  冬笋:'竹笋',西芹:'芹菜',新鲜蟹味菇:'蟹味菇',鱼丸:'鱼丸',花生油:'食用油',番石榴:'番石榴',
+  豆腐干:'豆干',红豆沙:'豆沙',红豆汤:'红豆汤',茶叶蛋:'茶叶蛋',小米手机:'手机',
+  护发素:'护发素',洗手液:'洗手液',儿童电动牙刷:'电动牙刷',电动牙刷头:'牙刷头',
+  厨房纸巾:'厨房纸',洗衣凝珠:'洗衣凝珠',洗衣粉:'洗衣粉',浴巾:'浴巾',婴儿湿巾:'婴儿湿巾'
+})) assert.equal(KB.itemIllustration(name)?.label,expected,name);
+vm.runInContext(read('js/nutrition.js'),context);
+const foods=Object.keys(context.window.Nutri.DB);
+assert.deepEqual(foods.filter(n=>!KB.itemIllustration(n)),[], '以下营养条目缺图');
+console.log(foods.length+' 个营养条目均有插画匹配');
+const extraGroups = new Set('greens plants orchard grains market kitchen clean personal staples house special'.split(' '));
+for (const sheet of extraGroups) {
+  const entries = KB.gallery.filter(a=>a.sheet===sheet);
+  assert.equal(entries.length,25,sheet);
+  for(const art of entries) {
+    assert.notEqual(KB.classifyByName(art.label),'其他',art.label);
+    for (const alias of art.pattern.source.split('|')) {
+      assert.equal(KB.itemIllustration(alias)?.id,art.id,alias);
+    }
+  }
+}
 const field = document.getElementById;
 field('art-search').value = '洋芋';
 ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 264);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 579);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();

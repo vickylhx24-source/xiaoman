@@ -27,7 +27,7 @@ async function test(){
  await nav('items');await p.locator('#items-list [data-act=buy]').first().click();
  await p.waitForFunction(async()=> (await DB.getAllShopping()).length>0);
  await nav('home');await p.waitForSelector('#home-shopping');
- assert(await p.evaluate(()=>document.querySelector('#home-shopping').offsetTop < document.querySelector('#home-alerts').offsetTop));
+ assert(await p.evaluate(()=>document.querySelector('#home-shopping').offsetTop > document.querySelector('#home-alerts').offsetTop));
  assert.equal(await p.locator('#home-plan img,#home-plan .category-art').count(),0);
  await p.click('#pick-another');
  await p.waitForTimeout(2500);await snap('home');
@@ -97,7 +97,13 @@ async function test(){
  await nav('home');await p.click('#quick-add');
  await p.fill('#item-name','茶叶');
  await p.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0);
- await p.click('#art-picker summary');await p.fill('#art-search','早餐与面点');
+ await p.click('#art-picker summary');
+ for (const [group,file] of [['绿叶菜与根茎','vegetables'],['家务清洁','cleaning'],['个人护理','care']]) {
+   await p.fill('#art-search',group);
+   assert.equal(await p.locator('#art-grid button').count(),25);
+   await snap(file);
+ }
+ await p.fill('#art-search','早餐与面点');
  await p.waitForTimeout(1900);await snap('breakfast');
  await p.click('#art-picker summary');
  for(const name of ['馒头','包子','水饺']){
@@ -153,6 +159,14 @@ async function test(){
  await p.click('#item-cancel');
  await p.evaluate(()=>navigator.serviceWorker.ready);
  await ctx.setOffline(true);await p.reload();await p.waitForSelector('#home-plan button');
+ await p.evaluate(async()=>{
+   const files=new Set(window.KB.gallery.map(art=>art.recipeSheet?'recipes/dish-'+art.recipeSheet+'.png':'items/'+art.sheet+'.'+(art.ext||'png')));
+   for(const file of files) {
+     const img = new Image();
+     img.src='./assets/'+file;
+     await img.decode();
+   }
+ });
  await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/kcal/);
  await nav('items');
  await p.locator('#items-list .card').filter({hasText:'测试牙刷'}).locator('[data-act=edit]').click();

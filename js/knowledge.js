@@ -112,14 +112,116 @@ window.KB = (function () {
   Object.assign(gallery.find(a=>a.label==='茶叶'),{
     sheet:'tea',single:true,category:'饮料',pattern:/茶叶|绿茶|红茶|乌龙茶|铁观音|普洱|龙井|白茶|茉莉花茶|碧螺春|大红袍|毛峰|黑茶/
   });
+  // 菜谱和物品共用同一张图，避免重复下载。
+  const prepared = [
+    [4,22,'披萨','比萨'],[4,23,'汉堡'],[4,24,'炸鸡'],
+    [5,0,'小米粥'],[5,1,'皮蛋瘦肉粥'],[5,2,'燕麦粥'],[5,3,'南瓜粥'],[5,4,'八宝粥'],
+    [5,13,'肠粉'],[5,14,'煎饼','煎饼果子'],[5,16,'鸡蛋饼'],[5,21,'三明治'],[5,22,'贝果'],[5,23,'可颂','牛角包'],[5,24,'松饼'],
+    [7,0,'蛋糕','草莓蛋糕'],[7,1,'巧克力蛋糕'],[7,2,'芝士蛋糕'],[7,3,'提拉米苏'],[7,4,'蛋挞'],
+    [7,5,'曲奇','饼干'],[7,6,'布丁'],[7,7,'冰淇淋','冰激凌|雪糕'],[7,8,'芒果西米露'],[7,9,'杨枝甘露'],
+    [7,10,'银耳羹'],[7,11,'红豆汤'],[7,12,'绿豆汤'],[7,13,'汤圆','元宵'],[7,14,'芋圆'],
+    [7,15,'香蕉奶昔'],[7,16,'草莓奶昔'],[7,17,'柠檬茶'],[7,18,'奶茶','珍珠奶茶'],[7,19,'抹茶拿铁'],
+    [7,20,'拿铁'],[7,21,'美式咖啡'],[7,22,'果汁','橙汁'],[7,23,'西瓜汁'],[7,24,'热可可']
+  ];
+  for (const [recipeSheet,index,label,alias] of prepared) {
+    const category = recipeSheet===7 ? (index>=15?'饮料':'零食') : (label==='炸鸡'?'蔬菜肉类':'粮油');
+    gallery.push({id:'prepared-'+recipeSheet+'-'+index,recipeSheet,index,label,
+      pattern:new RegExp(alias ? alias+'|'+label : label),category,group:recipeSheet===7?'甜品与饮品':'主食与小吃'});
+  }
+
+  // 每张图集按行读取 25 格；同格别名用竖线分开。
+  const extraSheets = {
+    special: ['其他鲜食', [
+      ['蔬菜肉类','荠菜 西洋菜 折耳根|鱼腥草 茴香 芦蒿 山葵 海螺 蛏子 海蜇 黄鳝|鳝鱼 泥鳅 墨鱼|乌贼 兔肉 鸽子肉|乳鸽 牛肚 猪肚 鸡心 猪心 鸡肝 鸭肝 牛肝 汤'],
+      ['水果','水果'],
+      ['蔬菜肉类','羊肉串 鹅肉']
+    ]],
+    greens: ['绿叶菜与根茎', [
+      ['蔬菜肉类', '竹笋|春笋|冬笋|毛笋|鲜笋|雷笋 芦笋 茭白 莴笋|莴苣 山药 芋头|芋艿|香芋 冬瓜 苦瓜 丝瓜 西葫芦 卷心菜|包心菜|包菜|圆白菜|洋白菜 花菜|菜花|花椰菜 紫甘蓝 芹菜|西芹|水芹 韭菜 油麦菜 空心菜 芥蓝 茼蒿 秋葵 豆芽|绿豆芽|黄豆芽 荷兰豆 豌豆 毛豆 豇豆|长豆角']
+    ]],
+    plants: ['菌菇与鲜蔬', [
+      ['蔬菜肉类', '木耳|黑木耳|云耳 银耳|白木耳 口蘑 平菇 杏鲍菇 茶树菇 海鲜菇 竹荪 白玉菇|白雪菇 蟹味菇 海带 紫菜 笋干 酸笋 魔芋 蒜苗|青蒜 蒜薹|蒜苔 豌豆苗|豆苗 菜心 荸荠|马蹄 紫薯 芥菜 苋菜 香椿 韭黄']
+    ]],
+    orchard: ['时令水果', [
+      ['水果', '榴莲 山竹 龙眼|桂圆 杨梅 木瓜 椰子 柿子 杏 枇杷 杨桃 百香果 番石榴|芭乐 桑葚 石榴 莲雾 李子 青梅 无花果 树莓|覆盆子 人参果 鲜枣 车厘子 青提|阳光玫瑰 青苹果 橘子|柑橘|砂糖橘|沙糖桔']
+    ]],
+    grains: ['杂粮与坚果', [
+      ['粮油', '小米 黑米 藜麦 薏米|薏仁 荞麦 黄豆 黑豆 红豆|赤小豆|红小豆 绿豆 鹰嘴豆 扁豆 蚕豆 芸豆|白芸豆'],
+      ['零食', '花生|花生米|花生仁 杏仁 芝麻|黑芝麻|白芝麻 瓜子|葵花籽|葵瓜子 开心果 板栗|栗子 榛子 夏威夷果 核桃 腰果 松子 碧根果']
+    ]],
+    market: ['肉蛋与豆制品', [
+      ['蛋奶', '鸭蛋 鹌鹑蛋 皮蛋|松花蛋 咸鸭蛋 蛋黄|咸蛋黄'],
+      ['蔬菜肉类', '鸡爪|凤爪 猪蹄|猪脚 猪肝 鸭血|猪血 鸡胗 牡蛎|生蚝 鲍鱼 章鱼 海参 贻贝|青口贝|青口 腊肉 午餐肉 肉松 肉丸|牛肉丸|猪肉丸|肉圆 蟹棒 千张|豆皮|豆腐皮|百叶 腐竹 油面筋 豆干|豆腐干|香干 鱼丸']
+    ]],
+    kitchen: ['厨房常备', [
+      ['蛋奶', '黄油|牛油 奶油|淡奶油 奶粉'],
+      ['饮料', '椰汁|椰奶 啤酒'],
+      ['调料', '花椒|麻椒 八角|大料 芝麻酱|麻酱 豆瓣酱|郫县豆瓣 腐乳'],
+      ['粮油', '粉丝 粉条|红薯粉条 米粉|米线 年糕 粽子'],
+      ['调料', '榨菜 酸菜 泡菜|辣白菜 咸菜'],
+      ['粮油', '凉皮'],
+      ['零食', '薯条 春卷 月饼 麻花 甜甜圈']
+    ]],
+    clean: ['家务清洁', [
+      ['日用品', '洗手液 护发素|发膜 洗衣凝珠 洗衣粉 柔顺剂 洁厕灵|洁厕剂|洁厕液|洁厕宝 玻璃清洁剂|玻璃水 油污净|油烟净|油污清洁剂 漂白水|漂白剂|漂白液 管道疏通剂|下水道疏通剂 洗衣袋|洗衣网 晾衣夹|衣夹 洗碗刷|锅刷 钢丝球|清洁球 马桶垫 地垫|脚垫 脸盆 水桶 垃圾桶 簸箕 鸡毛掸子 除尘纸 鞋刷 肥皂盒 纸巾盒']
+    ]],
+    personal: ['个人护理', [
+      ['美妆', '护手霜 身体乳|润肤乳 爽肤水|化妆水|柔肤水 眼霜'],
+      ['日用品', '卸妆棉|化妆棉 洗脸巾 浴巾 浴帽 发夹 发圈|皮筋|头绳 吹风机|电吹风 指甲剪|指甲刀'],
+      ['美妆', '眉笔 眉夹 化妆刷'],
+      ['日用品', '隐形眼镜 护理液|隐形眼镜护理液 电动牙刷 牙刷头|电动牙刷头|替换刷头 冲牙器|水牙线 暖宝宝|暖贴 热水袋 棉柔巾'],
+      ['母婴', '纸尿裤|尿不湿|拉拉裤 奶瓶']
+    ]],
+    staples: ['主食与饮料', [
+      ['粮油', '白米饭|米饭 白粥|大米粥|稀饭 杂粮饭 烧饼 发糕 烙饼 馕 法棍 豆沙|红豆沙|绿豆沙'],
+      ['零食', '蛋黄酥 蛋卷'],
+      ['饮料', '纯净水|白开水 酸梅汤 雪碧|汽水 乳酸菌饮料 运动饮料'],
+      ['粮油', '菜籽油 糯米 高粱 大麦 亚麻籽 奇亚籽 青豆'],
+      ['零食', '巴旦木'],
+      ['蔬菜肉类', '鹌鹑']
+    ]],
+    house: ['居家用品', [
+      ['日用品', '牙线棒 漱口杯|牙杯|刷牙杯 电动剃须刀 刮胡泡|剃须泡沫|剃须膏 浴球|沐浴球 搓澡巾 护垫 棉条|卫生棉条 婴儿湿巾 驱蚊喷雾'],
+      ['厨具', '保鲜盖'],
+      ['日用品', '厨房纸|厨房用纸|厨房纸巾'],
+      ['厨具', '油纸|烘焙纸|烘焙油纸 一次性纸杯|纸杯 吸管 一次性筷子 刷锅海绵|刷碗海绵 砧板架 削皮刀|刨皮刀 开瓶器 电子秤|体重秤|厨房秤'],
+      ['日用品', '雨衣 充电宝线 纽扣电池 小夜灯']
+    ]]
+  };
+  for (const [sheet,[group,sections]] of Object.entries(extraSheets)) {
+    let index=0;
+    for (const [category,words] of sections) for (const word of words.split(' ')) {
+      const names = word.split('|');
+      gallery.push({sheet,index,group,label:names[0],category,id:sheet+'-'+index++,
+        pattern:new RegExp(names.sort((a,b)=>b.length-a.length).join('|'))});
+    }
+  }
+
+  const exactArt = new Map(gallery.map(a=>[a.label,a]));
+  // 单字和宽泛名称只作整词匹配，避免“水”抢占“洗发水”等名称。
+  const aliases = {
+    鸡蛋:'蛋 蛋白',鸡腿:'鸡 鸡肉',五花肉:'肉',鸭肉:'鸭 鸭胸',鹅肉:'鹅',
+    矿泉水:'水',茶叶:'茶',白糖:'糖',白米饭:'饭',白粥:'粥',食用油:'植物油',
+    花生:'花生碎',豆瓣酱:'豆瓣',大麦:'黑麦',小白菜:'油菜',青椒:'青辣椒',
+    马桶刷:'洁厕刷',抽纸:'纸抽',纸巾盒:'抽纸盒',垃圾袋:'垃圾桶袋',
+    牙刷头:'替换牙刷头',洗洁精:'洗碗精',卷心菜:'圆包菜'
+  };
+  for (const [label,names] of Object.entries(aliases)) {
+    for (const name of names.split(' ')) exactArt.set(name,exactArt.get(label));
+  }
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
+    if (exactArt.get(text)) return exactArt.get(text);
+    const plain = text.replace(/^(?:新鲜|有机|冷冻|速冻|散装|袋装|进口|国产|冻|鲜)+/,'');
+    if (plain.length>1 && exactArt.has(plain)) return exactArt.get(plain);
+    if (/小米(?:手机|充电|耳机|手环|电视|电池|插线板)/.test(text)) return itemIllustration(text.slice(2));
     let best = null, length = 0;
     for (const art of gallery) {
       const match = text.match(art.pattern);
       if (!match || match[0].length < length) continue;
-      if (match[0].length === length && match.index === 0) continue;
+      if (match[0].length === length && best?.category && !art.category) continue;
+      if (match[0].length === length && match.index === 0 && !extraSheets[art.sheet]) continue;
       best = art;
       length = match[0].length;
     }
@@ -130,13 +232,13 @@ window.KB = (function () {
     const n = (name || '').toLowerCase().replace(/\s+/g,'');
     if (!n) return '其他';
     if (/速冻|冷冻|冰淇淋|雪糕|冰棍|水饺|饺子|汤圆/.test(n)) return '冷冻食品';
-    if (/奶粉|尿不湿|纸尿裤|奶瓶/.test(n)) return '母婴';
+    if (/婴儿奶粉|婴幼儿奶粉|配方奶粉|尿不湿|纸尿裤|奶瓶/.test(n)) return '母婴';
     if (/果汁|汽水|气泡水|奶茶|饮料|酸奶饮品/.test(n)) return '饮料';
+    const art = itemIllustration(n);
+    if (art?.category) return art.category;
     if (/鸭蛋|鹌鹑蛋|鸡蛋|牛奶|酸奶|羊奶|奶酪/.test(n)) return '蛋奶';
     if (/竹笋|冬笋|春笋|芦笋|西葫芦|芹菜|油麦菜|豆芽|豌豆/.test(n)) return '蔬菜肉类';
     if (/榴莲|山竹|杨梅|龙眼|桂圆|百香果|石榴|枇杷|杨桃/.test(n)) return '水果';
-    const art = itemIllustration(n);
-    if (art?.category) return art.category;
     if (art) {
       const i = art.index;
       switch (art.sheet) {

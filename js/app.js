@@ -941,9 +941,10 @@
 
   function renderGallery() {
     const q = $('art-search').value.trim().toLowerCase();
+    const matched = q && KB.itemIllustration(q);
     let html = '', group = '';
     for (const art of illustrations) {
-      if (q && ![art.label, art.group, art.pattern?.source || ''].some(t => t.toLowerCase().includes(q))) continue;
+      if (q && matched!==art && ![art.label, art.group, art.pattern?.source || ''].some(t => t.toLowerCase().includes(q))) continue;
       if (group !== art.group) {
         group = art.group;
         html += '<strong>' + group + '</strong>';

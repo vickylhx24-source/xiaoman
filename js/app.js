@@ -897,7 +897,7 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
-    if (art?.single) return '<img class="thumb" src="./'+art.sheet+'.'+(art.ext||'png')+'" alt="'+escapeHtml(art.label)+'">';
+    if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'png')+'" alt="'+escapeHtml(art.label)+'">';
     if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
     const offset = {
@@ -906,7 +906,7 @@
     };
     const x = (art.index % 5) * 25;
     const y = (offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
-    return `<span aria-hidden="true" class="category-art thumb"><span style="width:90%;height:90%;background-image:url('./${art.sheet}.png');background-size:500% auto;background-position:${x}% ${y}%"></span></span>`;
+    return `<span aria-hidden="true" class="category-art thumb"><span style="width:90%;height:90%;background-image:url('./assets/items/${art.sheet}.png');background-size:500% auto;background-position:${x}% ${y}%"></span></span>`;
   }
 
   function pictureKey(kind, name) {
@@ -1043,7 +1043,7 @@
     const image = dish.sheet ? 'dish-' + dish.sheet + '.png' : 'dishes.png';
     const x = (dish.index % 5) * 25;
     const y = [1.5,26.5,50.5,74.5,98.5][Math.floor(dish.index / 5)];
-    return `<span class="category-art ${cls}" role="img" aria-label="${dish.label}插画"><span style="background-image:url(./${image});background-position:${x}% ${y}%" class="dish-art"></span></span>`;
+    return `<span class="category-art ${cls}" role="img" aria-label="${dish.label}插画"><span style="background-image:url(./assets/recipes/${image});background-position:${x}% ${y}%" class="dish-art"></span></span>`;
   }
 
   function recipeGroup(r) {
@@ -2236,7 +2236,7 @@
     const body = `已过期 ${expired} · 临期 ${expiring} · 需要补货 ${low}`;
     try {
       const reg = await navigator.serviceWorker.ready;
-      reg.showNotification('小满 · 今日提醒', { body, icon: './icon.svg', tag: 'ik-daily', renotify: true });
+      reg.showNotification('小满 · 今日提醒', { body, icon: './assets/app/icon.svg', tag: 'ik-daily', renotify: true });
     } catch (e) {
       new Notification('小满 · 今日提醒', { body });
     }
@@ -2250,7 +2250,7 @@
   }
   function fireTest() {
     const reg = navigator.serviceWorker.ready;
-    reg.then(r => r.showNotification('小满 · 测试通知', { body: '这是一条测试提醒，到期/低库存会自动推送', icon: './icon.svg' }))
+    reg.then(r => r.showNotification('小满 · 测试通知', { body: '这是一条测试提醒，到期/低库存会自动推送', icon: './assets/app/icon.svg' }))
       .catch(() => new Notification('小满 · 测试通知', { body: '测试' }));
   }
 

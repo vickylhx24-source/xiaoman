@@ -1,10 +1,11 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v13';
+const CACHE = 'item-keeper-v14';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
-  './manifest.webmanifest', './icon.svg', './pocket-tissue.svg', './yellow-carrot.png', './basket.png', './categories.png', './daily.png', './wardrobe.png',
-  './veg.png', './fruit.png', './protein.png', './pantry.png', './care.png', './home.png', './tools.png', './dishes.png'
+  './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
+   './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.png', './assets/app/basket.png', './assets/app/categories.png', './assets/items/daily.png', './assets/items/wardrobe.png',
+  './assets/items/veg.png', './assets/items/fruit.png', './assets/items/protein.png', './assets/items/pantry.png', './assets/items/care.png', './assets/items/home.png', './assets/items/tools.png', './assets/recipes/dishes.png'
 ];
 
 self.addEventListener('install', (e) => {
@@ -47,8 +48,8 @@ self.addEventListener('message', (e) => {
     const d = e.data.payload || {};
     self.registration.showNotification(d.title || '小满提醒', {
       body: d.body || '',
-      icon: './icon.svg',
-      badge: './icon.svg',
+      icon: './assets/app/icon.svg',
+      badge: './assets/app/icon.svg',
       tag: d.tag || 'ik-reminder',
       renotify: true
     });

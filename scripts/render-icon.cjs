@@ -4,10 +4,11 @@ const path = require('node:path');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { Resvg } = requireLoad('@resvg/resvg-js');
 
-const svg = readFileSync('icon.svg', 'utf8');
+const dir = path.resolve(__dirname,'../assets/app');
+const svg = readFileSync(path.join(dir,'icon.svg'), 'utf8');
 for (const size of [192, 512]) {
   const r = new Resvg(svg, { fitTo: { mode: 'width', value: size } });
-  writeFileSync(`icon-${size}.png`, r.render().asPng());
+  writeFileSync(path.join(dir,`icon-${size}.png`), r.render().asPng());
   console.log(`✓ icon-${size}.png`);
 }
 

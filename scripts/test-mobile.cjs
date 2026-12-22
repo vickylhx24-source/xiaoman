@@ -1,9 +1,10 @@
 const fs=require('node:fs'), path=require('node:path'), http=require('node:http'), assert=require('node:assert/strict');
 const {chromium}=require('../node_modules/browser-tests/node_modules/playwright-core');
 const root=path.resolve(__dirname,'..');
+fs.mkdirSync(path.join(root,'previews'),{recursive:true});
 const server=http.createServer((req,res)=>{
  const rel=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
- if(!/^(js\/|ocr\/)?[\w.-]+\.(html|js|png|css|webmanifest|svg|gz)$/.test(rel)||!fs.existsSync(path.join(root,rel)))return res.writeHead(404).end();
+ if(!/^(js\/|ocr\/|assets\/(?:app|items|recipes|docs)\/)?[\w.-]+\.(html|js|png|css|webmanifest|svg|gz)$/.test(rel)||!fs.existsSync(path.join(root,rel)))return res.writeHead(404).end();
  res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'application/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'})[rel.split('.').pop()]||'application/octet-stream');
  fs.createReadStream(path.join(root,rel)).pipe(res);
 });
@@ -14,11 +15,12 @@ async function test(){
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai',locale:'zh-CN'});
  const p=await ctx.newPage(), errors=[];
  p.setDefaultTimeout(6000);
+ p.on('response',r=>{if(r.status()>=400 && r.url().includes('/assets/')) errors.push(r.url())});
  p.on('pageerror',err=>{errors.push(err.message);console.log('ERROR',err.message)});
  p.on('dialog',d=>d.accept());
  await p.goto('http://127.0.0.1:'+server.address().port);
  const nav=name=>p.click('.nav-btn[data-view="'+name+'"]');
- const snap=async name=>{await p.waitForTimeout(320);await p.screenshot({path:path.join(root,'node_modules',name+'.png')})};
+ const snap=async name=>{await p.waitForTimeout(320);await p.screenshot({path:path.join(root,'previews',name+'.png')})};
  await p.waitForSelector('#home-plan button');
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));

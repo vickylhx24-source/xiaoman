@@ -20,7 +20,7 @@ const { KB, ui } = context.window;
 assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 252);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
-  assert(ui.itemThumbnail('', '', art.id).includes(art.sheet + '.' + (art.ext || 'png')));
+  assert(ui.itemThumbnail('', '', art.id).includes('./assets/items/' + art.sheet + '.' + (art.ext || 'png')));
 }
 for (const [name, label] of Object.entries({
   便携的小包纸巾:'小包纸巾',手帕纸:'小包纸巾',迷你面巾纸:'小包纸巾',便携湿纸巾:'湿巾',抽纸:'抽纸',卷纸:'卫生纸',
@@ -51,7 +51,9 @@ assert.equal(field('art-label').textContent, '自动 · 苹果');
 data.art = '';
 ui.previewArt();
 assert.equal(field('item-photo-preview').src, 'photo');
+assert.deepEqual(fs.readdirSync(root).filter(name=>/\.(png|svg|webp|jpe?g)$/i.test(name)),[], '图片请按用途存入 assets 子目录');
+for(const icon of JSON.parse(read('manifest.webmanifest')).icons) assert(fs.existsSync(path.join(root,icon.src)),icon.src);
 const assets = vm.runInNewContext(read('sw.js').split('self.addEventListener')[0] + 'ASSETS');
 for (const asset of assets) assert(fs.existsSync(path.join(root, asset)), asset);
-for (const art of KB.gallery) assert(assets.includes('./' + art.sheet + '.' + (art.ext || 'png')));
+for (const art of KB.gallery) assert(assets.includes('./assets/items/' + art.sheet + '.' + (art.ext || 'png')));
 console.log('图库、名称匹配、搜索、预览切换和离线资源检查通过');

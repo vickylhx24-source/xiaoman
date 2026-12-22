@@ -346,7 +346,7 @@ body {
   display: inline-flex; align-items: center; justify-content: center;
   background: white; vertical-align: middle; flex-shrink: 0;
 }
-.category-art > span { background: url('./categories.png') no-repeat; }
+.category-art > span { background: url('./assets/app/categories.png') no-repeat; }
 .group-icon { width: 26px; height: 26px; margin-right: 5px; border-radius: 7px; }
 
 
@@ -363,7 +363,7 @@ body {
 #art-grid button { display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 12px; padding: 5px 0; color: inherit; }
 #art-grid button[aria-pressed=true], #art-grid button:hover { border-color: var(--primary); background: #e6f4ea; }
 
-.category-art > .dish-art { width: 90%; height: 90%; background-image: url('./dishes.png'); background-size: 500% auto; }
+.category-art > .dish-art { width: 90%; height: 90%; background-image: url('./assets/recipes/dishes.png'); background-size: 500% auto; }
 
 /* 家庭看板、菜品图库和批量操作 */
 .xm-panel { margin: 10px 0; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }

@@ -1,5 +1,29 @@
 # 小满 · 家庭物品与饮食管理
 
+## 最新代码和目录
+
+当前仓库的 main 分支包含完整应用。用 Git 查看最新提交并推送，图片和代码会一起更新。
+
+```powershell
+Set-Location D:\myagent\xiaoman
+git status -sb
+git log -1 --oneline
+git push origin main
+```
+
+| 路径 | 用途 |
+| --- | --- |
+| index.html、styles.css、js/ | 页面、样式和应用逻辑 |
+| manifest.webmanifest、sw.js | 安装配置与离线缓存 |
+| assets/app/ | 应用图标、首页菜篮和通用分类图集 |
+| assets/items/ | 食材与日用品插画 |
+| assets/recipes/ | 菜谱图集 |
+| assets/docs/ | 二维码等说明图片 |
+| previews/ | 本地测试截图，不上传 |
+| scripts/ | 自动化测试与图标渲染 |
+| ocr/、recipe-proxy/ | 文字识别组件和可选菜谱代理 |
+| node_modules/ | 本地开发依赖，不上传 |
+
 > 一个**纯前端、可离线、零后端依赖**的 PWA，帮你管理家庭库存、菜谱与每日营养摄入。
 > 库存、饮食和照片存于本机。启用可选抓取代理后，获取菜谱时会把来源网址发给配置的代理。
 
@@ -89,6 +113,6 @@ npm install --prefix node_modules/browser-tests --no-save --ignore-scripts playw
 node scripts/test-mobile.cjs
 ```
 
-测试使用临时浏览器配置和本机 HTTP 服务，检查 320、390、430、1100 像素宽的页面，以及多餐保存、饮食日历、批量收藏、配图记忆和断网重载。截图保存在 node_modules 下。
+测试使用临时浏览器配置和本机 HTTP 服务，检查 320、390、430、1100 像素宽的页面，以及多餐保存、饮食日历、批量收藏、配图记忆和断网重载。截图保存在 previews/ 下。
 
 批量收藏时每行粘贴一条含链接的分享文案。分享内容先存入待整理，之后可补充图片、步骤和备注。支持文件选择器的浏览器可把 JSON 备份另存到用户指定的同步文件夹。备份包含照片和个人记录，请选择私有目录。

@@ -4,6 +4,10 @@
 
 > 如果之前的对话记录已丢失，只需读这个文件 + README.md + 代码即可完全续上，无需从零了解。
 
+## 文件归档与交付
+- 应用图标、首页和通用图集放 assets/app，物品放 assets/items，菜谱放 assets/recipes，二维码等说明图片放 assets/docs。禁止在根目录散放图片。临时预览放 previews/（不提交）。
+- 每次修改结束核实 git status -sb 和 git log -1 --oneline，告诉用户最新项目路径、分支、短提交号、是否已推送及推送命令。交由用户推送，除非另有明确要求。
+
 ## 快速上手（新 agent 从这里开始）
 - 本地路径：`D:\myagent\xiaoman`（git 仓库，已配好远程）
 - 在线地址：`https://vickylhx24-source.github.io/xiaoman/`
@@ -22,7 +26,7 @@
 - **本地存储**：IndexedDB 保存库存 / 菜谱（含图片）/ 饮食记录 / 设置；运行时用户数据**不进 git**，靠 App 内「备份/恢复」(全量 JSON) 迁移
 - **菜谱分类**：`js/recipes.js` 的 `RECIPE_GROUPS`（自动按食材推断 + 编辑时可手动 `category` 覆盖；肉荤拆为鸡肉类/牛肉类/羊肉类/猪肉类/其他肉荤）
 - **营养**：基于 DRIs 2023 标准，`js/nutrition.js`；智能识别食材营养素，**水/汤也识别为食材**（不会误报缺水）
-- **图标**：`icon.svg` 手写，渲染流程见下方「图标修改流程」一节。**改图标后务必重新渲染 PNG**（否则线上还是旧图标）
+- **图标**：`assets/app/icon.svg` 手写，渲染流程见下方「图标修改流程」一节。**改图标后务必重新渲染 PNG**（否则线上还是旧图标）
 - **PWA**：`manifest.webmanifest` + `sw.js`（网络优先缓存）；iOS 主屏图标在安装时固化，需删掉重加「添加到主屏幕」才更新
 
 ## 文件地图
@@ -50,7 +54,7 @@
 | 食材营养素 / 智能识别 / 营养算法 | `js/nutrition.js` | 食材库（含水/汤）、`DB`/`NUTRIENTS`/`DRIS`/`parseFoods`、`nutriScore(covered)` |
 | 本地数据库读写 | `js/db.js` | IndexedDB 封装（库存/菜谱/饮食/设置） |
 | 备份 / 恢复（全量 JSON） | `js/app.js` + `index.html` | 导出含库存/菜谱(含图片)/饮食/设置；导入还原 |
-| 图标 | `icon.svg` → 见「图标修改流程」 | 改完必须重渲染 PNG |
+| 图标 | `assets/app/icon.svg` → 见「图标修改流程」 | 改完必须重渲染 PNG |
 | 应用名 / 标题 / 文案 | `index.html` + `manifest.webmanifest` + `README.md` | 全文搜索「小满」 |
 
 > 注意：所有页面文案、分类名、按钮 emoji 都可能分散在 `index.html` / `js/*.js` / `styles.css`，改文案用全局搜索最快。
@@ -58,14 +62,14 @@
 ## 图标修改流程
 图标是手写 SVG，部署用的 PNG 必须由 SVG 重新渲染（不能手改 PNG）。步骤：
 
-1. 编辑 `icon.svg`（矢量图形）。
+1. 编辑 `assets/app/icon.svg`（矢量图形）。
 2. 安装一次渲染依赖（装在仓库本地，已被 `.gitignore` 忽略，不会提交）：
    ```bash
    cd D:\myagent\xiaoman
    npm install @resvg/resvg-js
    ```
    > 若网络受限、无法 `npm install`，也可把依赖装到任意 node 工作区的 `node_modules`，脚本会自动回退探测 `NODE_PATH`、用户目录 `node_modules`、`.workbuddy` 隔离工作区等位置。
-3. 渲染 PNG（自动定位依赖、输出 `icon-192.png` / `icon-512.png`）：
+3. 渲染 PNG（自动定位依赖、输出 `assets/app/icon-192.png` / `assets/app/icon-512.png`）：
    ```bash
    node scripts/render-icon.cjs
    ```

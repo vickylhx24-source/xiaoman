@@ -17,7 +17,7 @@ vm.runInContext(read('js/knowledge.js'), context);
 vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 250);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 251);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
   assert(ui.itemThumbnail('', '', art.id).includes(art.sheet + '.png'));
@@ -26,13 +26,15 @@ for (const [name, label] of Object.entries({
   洋芋:'土豆', 马铃薯:'土豆', 西红柿:'番茄', 番茄酱:'番茄酱', 苹果手机:'手机',
   '儿童牙刷':'牙刷', 'T 恤':'衣服', '纯牛奶':'牛奶', '洗衣液':'洗衣液'
 })) assert.equal(KB.itemIllustration(name)?.label, label, name);
+for (const [name,category] of Object.entries({车厘子:'水果',牛奶:'蛋奶',鸡蛋:'蛋奶',竹笋:'蔬菜肉类',牙刷:'日用品',羽绒服:'衣物床品',口红:'美妆',炒锅:'厨具',未知物品:'其他'})) assert.equal(KB.classifyByName(name),category,name);
+for (const name of ['胡萝卜','黄萝卜','白萝卜']) assert.equal(KB.itemIllustration(name).label,name);
 const field = document.getElementById;
 field('art-search').value = '洋芋';
 ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 250);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 251);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();

@@ -113,12 +113,24 @@
     $('file-photo').addEventListener('change', onPhotoPicked);
     $('item-name').addEventListener('input', e => {
       const f = $('item-form');
+      if (!f.dataset.categoryLocked) $('item-cat').value = KB.classifyByName(e.target.value);
+      suggestLocation();
       if (!state.editingId && !f.dataset.artChosen && !f.dataset.photo) {
         f.dataset.art = remembered('item', e.target.value) || '';
       }
       previewArt();
     });
-    $('item-cat').addEventListener('change', previewArt);
+    $('item-cat').onchange = () => {
+      $('item-form').dataset.categoryLocked = '1';
+      suggestLocation();
+      previewArt();
+    };
+    $('loc-choice').onchange = e => {
+      $('item-form').dataset.locationLocked = '1';
+      setLocation(e.target.value === '__custom' ? '' : e.target.value, e.target.value === '__custom');
+    };
+    $('item-loc').oninput = () => { $('item-form').dataset.locationLocked = '1'; };
+    $('filter-location').onchange = renderItems;
     $('art-search').addEventListener('input', renderGallery);
     $('art-search').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
     $('art-picker').addEventListener('toggle', () => { if ($('art-picker').open) renderGallery(); });
@@ -320,12 +332,33 @@
   // ---------- 下拉框构建 ----------
   function buildCategoryFilter() {
     const cats = ['全部', ...KB.categories.map(c => c.id)];
-    $('filter-cat').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    $('filter-cat').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${c==='全部'?'全部分类':escapeHtml(c)}</option>`).join('');
   }
   function buildCatSelect() {
     $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
   }
+  function setLocation(value, custom = false) {
+    $('item-loc').value = value || '';
+    const typing = custom || (!!value && !KB.locations.includes(value));
+    $('custom-location').hidden = !typing;
+    $('loc-choice').value = typing ? '__custom' : value || '';
+  }
+  function suggestLocation() {
+    const cat = KB.categoryById($('item-cat').value);
+    const name = $('item-name').value.trim();
+    const form = $('item-form');
+    if (!form.dataset.locationLocked) {
+      const previous = state.items.filter(it=>it.name===name && it.category===cat.id && it.location)
+        .sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+      const loc = /被子|床单|枕头/.test(name) ? '卧室-二号衣柜' :
+        /洗洁精|抹布|百洁布/.test(name) ? '厨房-杂物架' :
+        /抽纸|卫生纸|电池/.test(name) ? '客厅-储物架' : '';
+      setLocation(previous?.location || (!form.dataset.categoryLocked && loc) || cat.loc);
+    }
+    $('item-suggestion').textContent = cat.shelf ? '未填到期日和开封日期时，按分类估算 '+cat.shelf+' 天，可在下方修改。' : '';
+  }
   function buildLocationSelect() {
+    $('loc-choice').innerHTML = '<option value="">暂不设置</option>' + KB.locations.map(l=>'<option>'+escapeHtml(l)+'</option>').join('') + '<option value="__custom">自定义位置…</option>';
     const dl = $('loc-list');
     if (dl) dl.innerHTML = KB.locations.map(l => `<option value="${escapeHtml(l)}"></option>`).join('');
   }
@@ -338,7 +371,7 @@
     $('item-member').value = state.settings.member;
   }
   function buildMemberFilter() {
-    const opts = ['全部', ...state.settings.members].map(m => `<option value="${m}">${m}</option>`).join('');
+    const opts = ['全部', ...state.settings.members].map(m => `<option value="${escapeHtml(m)}">${m==='全部'?'全部成员':escapeHtml(m)}</option>`).join('');
     $('filter-member').innerHTML = opts;
   }
   function buildStatusChips() {
@@ -355,6 +388,7 @@
   function jumpToStatus(status) {
     state.filter.cat = state.filter.member = '全部';
     state.filter.q = $('search-q').value = '';
+    $('filter-location').value = '';
     $('filter-cat').value = $('filter-member').value = '全部';
     state.filter.status = (status === 'total' || status === '') ? '' : status;
     showView('items');
@@ -432,12 +466,13 @@
     if (m) { qty = Number(m[1]); unit = m[3]; name = text.replace(m[0], ''); }
     // 尝试从位置预设中匹配
     let loc = '', cat = KB.classifyByName(name);
-    for (const l of KB.locations) if (name.includes(l.split('-')[0])) { loc = l; break; }
+    for (const l of KB.locations) if (name.includes(l) || name.includes(l.split('-').pop())) { loc = l; break; }
     $('item-name').value = name.trim();
     $('item-qty').value = qty;
     $('item-unit').value = unit;
     $('item-cat').value = cat;
-    if (loc) $('item-loc').value = loc; else $('item-loc').value = KB.categoryById(cat).loc;
+    suggestLocation();
+    if (loc) setLocation(loc);
     previewArt();
     toast('已识别：' + name.trim());
   }
@@ -487,6 +522,7 @@
       let qty = 1, cat = KB.classifyByName(name), loc = KB.categoryById(cat).loc, unit = '个';
       if (parts[1] && /^\d+(\.\d+)?$/.test(parts[1])) { qty = Number(parts[1]); }
       if (parts[2] && KB.categories.some(c => c.id === parts[2])) cat = parts[2];
+      loc = KB.categoryById(cat).loc;
       if (parts[3] && KB.locations.includes(parts[3])) loc = parts[3];
       const shelf = KB.categoryById(cat).shelf;
       items.push(makeItem({ name, quantity: qty, unit, category: cat, location: loc,
@@ -517,6 +553,9 @@
     state.editingId = id;
     const f = $('item-form');
     f.reset();
+    f.scrollTop = 0;
+    f.querySelectorAll('.item-extra').forEach(d=>d.open=false);
+    f.dataset.categoryLocked = f.dataset.locationLocked = id ? '1' : '';
     f.dataset.photo = '';
     f.dataset.art = '';
     delete f.dataset.artChosen;
@@ -531,7 +570,7 @@
       $('item-title').textContent = '编辑物品';
       $('item-name').value = it.name;
       $('item-cat').value = it.category;
-      $('item-loc').value = it.location;
+      setLocation(it.location);
       $('item-qty').value = it.quantity;
       $('item-unit').value = it.unit;
       $('item-low').value = it.lowThreshold;
@@ -548,11 +587,9 @@
     } else {
       $('item-title').textContent = '添加物品';
       $('item-del').style.display = 'none';
-      // 根据分类自动填默认位置
-      $('item-cat').onchange = () => {
-        if (!$('item-loc').value) $('item-loc').value = KB.categoryById($('item-cat').value).loc;
-      };
+      $('item-cat').value = '其他';
     }
+    suggestLocation();
     previewArt();
     showSheet('sheet-item', true);
   }
@@ -630,23 +667,37 @@
   // ---------- 渲染：物品列表 ----------
   function renderItems() {
     const f = state.filter;
-    let list = state.items.slice();
+    const pick = $('filter-location'), place = pick.value;
+    const places = [...new Set(state.items.map(i=>i.location).filter(Boolean))];
+    pick.innerHTML = '<option value="">全部位置</option>'+places.map(l=>'<option>'+escapeHtml(l)+'</option>').join('');
+    if (places.includes(place)) pick.value = place;
+    let list = state.items.filter(i=>!pick.value || i.location===pick.value);
     if (f.cat !== '全部') list = list.filter(i => i.category === f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
-    if (f.q) list = list.filter(i => i.name.toLowerCase().includes(f.q.toLowerCase()));
+    if (f.q) list = list.filter(i => [i.name,i.location].join(' ').toLowerCase().includes(f.q.toLowerCase()));
     if (f.status === 'expired') list = list.filter(i => statusOf(i).expired);
     else if (f.status === 'expiring') list = list.filter(i => statusOf(i).expiring);
     else if (f.status === 'low') list = list.filter(i => statusOf(i).stockLow);
-    list.sort((a, b) => rank(b) - rank(a));
+    list.sort((a,b)=>rank(b)-rank(a) || (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
     const box = $('items-list');
-    if (!list.length) { box.innerHTML = '<p class="empty">还没有物品，点击右下角 + 添加吧</p>'; return; }
-    const batches = new Map();
+    if (!list.length) { box.innerHTML = state.items.length ? '<p class="empty">没有符合条件的物品</p>' : '<p class="empty">点击 + 添加物品</p>'; return; }
+    const groups = new Map();
     for (const item of list) {
-      if (!batches.has(item.name)) batches.set(item.name, []);
-      batches.get(item.name).push(item);
+      const key = rank(item) || item.category;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(item);
     }
-    box.innerHTML = [...batches].map(([name,items]) => items.length === 1 ? cardHtml(items[0]) :
-      '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+items.length+' 个批次</summary>'+items.map(cardHtml).join('')+'</details>').join('');
+    box.innerHTML = [...groups].map(([key,items]) => {
+      const label = typeof key === 'number' ? ['','需要补货','临近到期','已过期'][key] : key;
+      const batches = new Map();
+      for (const it of items) {
+        if (!batches.has(it.name)) batches.set(it.name, []);
+        batches.get(it.name).push(it);
+      }
+      const cards = [...batches].map(([name,rows]) => rows.length === 1 ? cardHtml(rows[0]) :
+        '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(cardHtml).join('')+'</details>').join('');
+      return '<h3 class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+'</small></h3>'+cards;
+    }).join('');
     box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = btn.dataset.id, act = btn.dataset.act;
@@ -663,12 +714,12 @@
     let badges = '';
     if (s.expired) badges += '<span class="badge red">已过期</span>';
     else if (s.expiring) badges += `<span class="badge orange">${s.expiryDays}天后到期</span>`;
-    if (s.stockLow) badges += '<span class="badge yellow">库存不足</span>';
+    if (s.stockLow && it.quantity>0) badges += '<span class="badge yellow">库存不足</span>';
     if (it.quantity <= 0) badges += '<span class="badge gray">已用完</span>';
     if (s.opened) badges += '<span class="badge gray">已开封</span>';
-    const expLine = s.eff ? `到期/开封后：${fmtDate(s.eff)}${s.expiryDays != null ? `（${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}）` : ''}` : '未设到期';
+    const expLine = s.eff && it.quantity>0 && !s.expiring && !s.expired ? ' · '+escapeHtml(s.eff.slice(5))+' 到期' : '';
     const photo = it.photo && !it.art ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art);
-    if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate)+'</span>';
+    if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate.slice(5))+'</span>';
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
     return `<div class="card pri-${s.primary}">
@@ -676,8 +727,8 @@
       ${photo}
       <div class="card-body">
         <div class="card-top"><span class="name">${escapeHtml(it.name)}</span>${price}</div>
-        <div class="meta">${escapeHtml(it.category)} · 📍${escapeHtml(it.location || '未定位')}${member}</div>
-        <div class="meta">数量：${it.quantity}${it.unit} · ${expLine}</div>
+        <div class="meta">${escapeHtml(it.category)} · ${escapeHtml(it.location || '未定位')}${member}</div>
+        <div class="meta">${it.quantity}${escapeHtml(it.unit)}${expLine}</div>
         <div class="badges">${badges}</div>
       </div>
       <div class="card-acts">
@@ -830,6 +881,7 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
+    if (art?.single) return '<img class="thumb" src="./yellow-carrot.png" alt="黄萝卜">';
     if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
     const offset = {

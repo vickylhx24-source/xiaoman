@@ -58,9 +58,10 @@
     <!-- 物品 -->
     <section id="view-items" class="view">
       <div class="filters">
-        <select id="filter-cat"></select>
-        <select id="filter-member"></select>
-        <input id="search-q" type="search" placeholder="搜索名称…">
+        <select aria-label="分类" id="filter-cat"></select>
+        <select id="filter-location" aria-label="位置"></select>
+        <select aria-label="使用者" id="filter-member"></select>
+        <input id="search-q" type="search" placeholder="搜索名称或位置">
       </div>
       <div id="status-chips" class="chips-row"></div>
       <details id="batch-tools" class="xm-panel"><summary>批量管理</summary>
@@ -245,7 +246,7 @@
   <div id="sheet-item" class="sheet">
     <div class="sheet-head"><h2 id="item-title">添加物品</h2><button id="item-cancel" class="x">✕</button></div>
     <form id="item-form" class="sheet-body">
-      <label>名称 *<input id="item-name" required placeholder="如：纯牛奶"></label>
+      <label>名称 · 必填<input id="item-name" required placeholder="如：纯牛奶"></label>
       <div id="art-controls">
         <div class="art-row">
           <span id="art-preview"></span><img id="item-photo-preview" class="thumb" alt="物品照片" style="display:none">
@@ -259,25 +260,19 @@
           <div id="art-grid"></div>
         </details>
       </div>
-      <div class="two"><label>分类<select id="item-cat"></select></label>
-        <label>使用者<select id="item-member"></select></label></div>
-      <label>预计用完日期（选填）<input id="item-finish" type="date"></label>
-      <label>存放位置<input id="item-loc" list="loc-list" placeholder="如：冰箱-冷藏室"><datalist id="loc-list"></datalist></label>
-      <div class="two">
-        <label>数量<input id="item-qty" type="number" min="0" step="0.5" value="1"></label>
-        <label>单位<select id="item-unit"></select></label>
-      </div>
-      <label>低库存提醒阈值（≤此数量提醒）<input id="item-low" type="number" min="0" step="0.5" placeholder="如：1"></label>
-      <div class="two">
-        <label>开封日期<input id="item-open" type="date"></label>
-        <label>开封后保质期(天)<input id="item-shelf" type="number" min="0" placeholder="如：7"></label>
-      </div>
-      <div class="two">
-        <label>到期日<input id="item-expiry" type="date"></label>
-        <label>条码/编号<input id="item-barcode" placeholder="扫码或手填"></label>
-      </div>
-      <label>价格(¥)<input id="item-price" type="number" min="0" step="0.01" placeholder="选填，用于统计浪费金额"></label>
-      <label>备注<input id="item-note" placeholder="选填"></label>
+      <div class="two"><label>分类<select id="item-cat"></select></label><label>存放位置<select id="loc-choice"></select></label></div>
+      <label id="custom-location" hidden>自定义位置<input id="item-loc" list="loc-list" placeholder="输入位置"><datalist id="loc-list"></datalist></label>
+      <div class="two"><label>数量<input id="item-qty" type="number" min="0" step="0.5" value="1"></label><label>单位<select id="item-unit"></select></label></div>
+      <div id="item-suggestion" class="tip"></div>
+      <details class="xm-panel item-extra"><summary>日期与提醒 · 选填</summary>
+        <div class="two"><label>到期日<input id="item-expiry" type="date"></label><label>预计用完<input id="item-finish" type="date"></label></div>
+        <div class="two"><label>开封日期<input id="item-open" type="date"></label><label>开封后保质期(天)<input id="item-shelf" type="number" min="0" placeholder="如：7"></label></div>
+        <label>低库存提醒阈值（≤此数量提醒）<input id="item-low" type="number" min="0" step="0.5" placeholder="如：1"></label>
+      </details>
+      <details class="xm-panel item-extra"><summary>价格、备注与更多 · 选填</summary>
+        <div class="two"><label>价格(¥)<input id="item-price" type="number" min="0" step="0.01" placeholder="选填"></label><label>使用者<select id="item-member"></select></label></div>
+        <label>条码/编号<input id="item-barcode" placeholder="扫码或手填"></label><label>备注<input id="item-note" placeholder="选填"></label>
+      </details>
       <div class="sheet-actions">
         <button type="button" id="item-del" class="block-btn danger" style="display:none">删除</button>
         <button type="submit" class="block-btn primary">保存</button>

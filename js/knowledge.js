@@ -3,19 +3,22 @@
 window.KB = (function () {
   // 分类：图标 / 末开封默认保质期(天, null=不默认) / 默认位置
   const categories = [
-    { id: '零食', icon: '🍪', shelf: 180, loc: '零食柜' },
-    { id: '饮料', icon: '🥤', shelf: 365, loc: '冰箱-门架' },
+    { id: '零食', icon: '🍪', shelf: 180, loc: '客厅-储物架' },
+    { id: '饮料', icon: '🥤', shelf: 365, loc: '冰箱-冷藏室' },
     { id: '蔬菜肉类', icon: '🥩', shelf: 5, loc: '冰箱-冷藏室' },
     { id: '水果', icon: '🍎', shelf: 10, loc: '冰箱-冷藏室' },
-    { id: '粮油', icon: '🍚', shelf: 540, loc: '厨房-地柜' },
-    { id: '调料', icon: '🧂', shelf: 720, loc: '厨房-吊柜' },
+    { id: '粮油', icon: '🍚', shelf: 540, loc: '厨房-储物柜' },
+    { id: '调料', icon: '🧂', shelf: 720, loc: '厨房-储物柜' },
     { id: '蛋奶', icon: '🥚', shelf: 30, loc: '冰箱-冷藏室' },
     { id: '冷冻食品', icon: '🧊', shelf: 180, loc: '冰箱-冷冻室' },
-    { id: '日用品', icon: '🧻', shelf: null, loc: '卫生间' },
+    { id: '日用品', icon: '🧻', shelf: null, loc: '卫生间-洗漱台' },
     { id: '母婴', icon: '🍼', shelf: 365, loc: '卧室-衣柜' },
     { id: '医药', icon: '💊', shelf: 730, loc: '药箱' },
-    { id: '美妆', icon: '💄', shelf: 540, loc: '梳妆台' },
-    { id: '其他', icon: '📦', shelf: null, loc: '储藏间' }
+    { id: '美妆', icon: '💄', shelf: 540, loc: '卧室-梳妆台' },
+    { id: '衣物床品', icon: '👕', shelf: null, loc: '卧室-一号衣柜' },
+    { id: '厨具', icon: '🍳', shelf: null, loc: '厨房-杂物架' },
+    { id: '数码文具', icon: '🔌', shelf: null, loc: '客厅-储物架' },
+    { id: '其他', icon: '📦', shelf: null, loc: '' }
   ];
 
   // 常见「开封后保质期」(天)，按商品名关键词匹配（常识，可覆盖）
@@ -36,7 +39,8 @@ window.KB = (function () {
 
   // 存放位置预设（多层级用「-」分隔）
   const locations = [
-    '冰箱-冷藏室', '冰箱-冷冻室', '冰箱-门架', '冰箱-变温室',
+    '冰箱-冷藏室', '冰箱-冷冻室', '厨房-储物柜', '厨房-杂物架', '客厅-储物架',
+    '卧室-储物架', '卧室-一号衣柜', '卧室-二号衣柜', '卧室-梳妆台', '冰箱-门架', '冰箱-变温室',
     '零食柜', '厨房-吊柜', '厨房-地柜', '厨房-角落',
     '卫生间-洗漱台', '卫生间-柜子', '阳台', '玄关', '书房',
     '卧室-衣柜', '卧室-床头', '药箱', '梳妆台', '储藏间', '鞋柜'
@@ -90,6 +94,8 @@ window.KB = (function () {
       const pattern = itemSheets[sheet]?.[index] || new RegExp(word, 'i');
       return { sheet, index, group, label, pattern, id: sheet + '-' + index };
     }));
+  gallery.splice(gallery.findIndex(a=>a.label==='白萝卜'),0,
+    {sheet:'yellow-carrot',single:true,group:'蔬菜',label:'黄萝卜',pattern:/黄萝卜|黄胡萝卜|黄色胡萝卜/,id:'yellow-carrot'});
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
@@ -105,10 +111,31 @@ window.KB = (function () {
   }
 
   function classifyByName(name) {
-    const art = itemIllustration(name);
-    if (art && ['daily','wardrobe','home','tools'].includes(art.sheet)) return '日用品';
-    if (!name) return '其他';
-    const n = name.toLowerCase();
+    const n = (name || '').toLowerCase().replace(/\s+/g,'');
+    if (!n) return '其他';
+    if (/速冻|冷冻|冰淇淋|雪糕|冰棍|水饺|汤圆/.test(n)) return '冷冻食品';
+    if (/奶粉|尿不湿|纸尿裤|奶瓶/.test(n)) return '母婴';
+    if (/果汁|汽水|气泡水|奶茶|饮料|酸奶饮品/.test(n)) return '饮料';
+    if (/鸭蛋|鹌鹑蛋|鸡蛋|牛奶|酸奶|羊奶|奶酪/.test(n)) return '蛋奶';
+    if (/竹笋|冬笋|春笋|芦笋|西葫芦|芹菜|油麦菜|豆芽|豌豆/.test(n)) return '蔬菜肉类';
+    if (/榴莲|山竹|杨梅|龙眼|桂圆|百香果|石榴|枇杷|杨桃/.test(n)) return '水果';
+    const art = itemIllustration(n);
+    if (art) {
+      const i = art.index;
+      switch (art.sheet) {
+        case 'fruit': return i < 20 ? '水果' : i < 22 ? '蛋奶' : '饮料';
+        case 'protein': return i===22 || i===24 ? '蛋奶' : '蔬菜肉类';
+        case 'yellow-carrot': case 'veg': return '蔬菜肉类';
+        case 'pantry': return i===10 || (i>=15 && i<=20) ? '粮油' : i<15 ? '调料' : i===24 ? '饮料' : '零食';
+        case 'care': return i<15 ? '美妆' : '医药';
+        case 'wardrobe': return [18,19,22,24].includes(i) ? '日用品' : '衣物床品';
+        case 'home': return i<20 ? '厨具' : '日用品';
+        case 'tools': return '数码文具';
+        case 'daily': return '日用品';
+      }
+    }
+    if (/护肤|化妆|爽肤水|乳液/.test(n)) return '美妆';
+    if (/酱油|香油|料酒|酱|醋/.test(n)) return '调料';
     for (const cat in classifyHints) {
       if (classifyHints[cat].some(k => n.includes(k.toLowerCase()))) return cat;
     }

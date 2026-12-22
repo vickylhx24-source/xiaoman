@@ -471,3 +471,26 @@ body:has(.sheet.show) { overflow:hidden; }
 .month-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; font-size:13px }
 .month-days button { border:0; border-radius:10px; padding:0; min-height:36px; color:#fff; background:#21694d }
 .month-days button:disabled { background:transparent; color:inherit; opacity:.55 }
+
+/* 物品录入与分组 */
+#custom-location[hidden]{display:none}
+#item-form .two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#item-form label,#item-form input,#item-form select{min-width:0;max-width:100%;box-sizing:border-box}
+#item-form input[type=date]{appearance:none;display:block;width:100%;min-height:44px;text-align:left}
+#item-form input::-webkit-date-and-time-value{text-align:left}
+#item-form .sheet-actions{position:sticky;bottom:-16px;background:var(--card);padding:10px 0 16px;z-index:2}
+#item-form .item-extra summary{color:var(--primary)}
+#item-form .item-extra[open] summary{margin-bottom:12px}
+#item-form .item-extra label{margin-bottom:5px}
+#view-items .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#view-items .filters>*{width:100%;padding:9px 5px}
+#view-items #search-q{grid-column:1/-1;grid-row:1;padding-left:12px}
+#batch-tools:not([open]){border:0;background:none;padding:0;margin:0;text-align:right}
+.stock-title{display:flex;align-items:center;gap:8px;font-size:16px;margin:8px 0 0;color:var(--primary)}
+.stock-title small{font-weight:500;border-radius:16px;background:var(--card);padding:2px 9px;color:var(--muted)}
+.stock-title.level-3{color:#d45643}.stock-title.level-2{color:#c47419}.stock-title.level-1{color:#a68016}
+#items-list .card{padding:12px;gap:10px}
+#items-list .card .meta{line-height:1.5}
+#items-list .card-top{flex-wrap:wrap}
+#items-list .badges:empty{display:none}
+@media(max-width:360px){#item-form .item-extra .two{grid-template-columns:100%}#items-list .card-acts{grid-template-columns:repeat(2,34px)}}

@@ -32,6 +32,11 @@ async function test(){
  if(width===390 && ['items','nutrition','recipes'].includes(v))await snap(v);
  }}
  await p.setViewportSize({width:390,height:844});
+ await nav('items');
+ assert.match(await p.locator('.stock-title').first().textContent(),/已过期/);
+ await p.selectOption('#filter-location','冰箱-冷藏室');
+ assert(await p.locator('#items-list .card').count()>0);
+ await p.selectOption('#filter-location','');
  await nav('recipes');await p.click('[data-seg=mine]');
  await nav('nutrition');await p.click('#nutri-prog-seg button:nth-child(2)');
  await nav('recipes');
@@ -66,7 +71,34 @@ async function test(){
  await nav('items');await p.fill('#search-q','找不到');
  await nav('home');await p.click('.alert-counts [data-jump="expiring"]');
  assert.equal(await p.locator('#items-list .card').count(),3);
- await nav('home');await p.click('#quick-add');await p.fill('#item-name','测试牙刷');
+ await nav('home');await p.click('#quick-add');await p.fill('#item-name','车厘子');
+ assert.equal(await p.inputValue('#item-cat'),'水果');
+ assert.equal(await p.inputValue('#loc-choice'),'冰箱-冷藏室');
+ await p.waitForTimeout(2100);await snap('add-item');
+ await p.click('details:has(#item-expiry) summary');
+ for(const width of [320,390,430]){
+   await p.setViewportSize({width,height:844});
+   assert(await p.evaluate(()=>['item-expiry','item-open','item-finish'].every(id=>{
+     const input=document.getElementById(id), label=input.parentElement;
+     return input.offsetWidth<=label.offsetWidth && input.getBoundingClientRect().right<=innerWidth;
+   })));
+ }
+ await p.setViewportSize({width:390,height:844});
+ await p.click('details:has(#item-expiry) summary');
+ await p.click('#art-picker summary');await p.fill('#art-search','萝卜');
+ await p.waitForFunction(()=>document.querySelector('#art-grid img')?.naturalWidth>0);
+ await snap('radishes');await p.click('#art-picker summary');
+ await p.fill('#item-name','黄萝卜');
+ assert.equal(await p.inputValue('#item-cat'),'蔬菜肉类');
+ await p.waitForSelector('#art-preview img');
+ await p.selectOption('#loc-choice','厨房-储物柜');
+ await p.fill('#item-name','测试牙刷');
+ assert.equal(await p.inputValue('#item-cat'),'日用品');
+ assert.equal(await p.inputValue('#item-loc'),'厨房-储物柜');
+ await p.selectOption('#item-cat','其他');
+ await p.fill('#item-name','我的牙刷');
+ assert.equal(await p.inputValue('#item-cat'),'其他');
+ await p.fill('#item-name','测试牙刷');
  await p.click('#art-picker summary');await p.fill('#art-search','牙刷');
  const art=await p.locator('#art-grid button').first().getAttribute('data-art');
  await p.locator('#art-grid button').first().click();

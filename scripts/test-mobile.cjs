@@ -2,8 +2,10 @@ const fs=require('node:fs'), path=require('node:path'), http=require('node:http'
 const {chromium}=require('../node_modules/browser-tests/node_modules/playwright-core');
 const root=path.resolve(__dirname,'..');
 fs.mkdirSync(path.join(root,'previews'),{recursive:true});
+let failCamera=false;
 const server=http.createServer((req,res)=>{
  const rel=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+ if(failCamera && rel==='assets/items/camera.png')return res.writeHead(503).end();
  if(!/^(js\/|ocr\/|assets\/(?:app|items|recipes|docs)\/)?[\w.-]+\.(html|js|png|css|webmanifest|svg|gz)$/.test(rel)||!fs.existsSync(path.join(root,rel)))return res.writeHead(404).end();
  res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'application/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'})[rel.split('.').pop()]||'application/octet-stream');
  fs.createReadStream(path.join(root,rel)).pipe(res);
@@ -98,7 +100,7 @@ async function test(){
  await p.fill('#item-name','茶叶');
  await p.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0);
  await p.click('#art-picker summary');
- for (const [group,file] of [['家用小物','essentials'],['绿叶菜与根茎','vegetables'],['家务清洁','cleaning'],['个人护理','care']]) {
+ for (const [group,file] of [['摄影与办公','camera'],['家用小物','essentials'],['绿叶菜与根茎','vegetables'],['家务清洁','cleaning'],['个人护理','care']]) {
    await p.fill('#art-search',group);
    assert.equal(await p.locator('#art-grid button').count(),25);
    await snap(file);
@@ -109,6 +111,10 @@ async function test(){
  for(const name of ['馒头','包子','水饺']){
    await p.fill('#item-name',name);
    assert.match(await p.innerHTML('#art-preview'),/dish-5/);
+ }
+ for(const name of ['相机','相机电池','订书机','卷笔刀']){
+   await p.fill('#item-name',name);
+   await p.waitForFunction(n=>document.querySelector('#art-preview img')?.alt===n && document.querySelector('#art-preview img').naturalWidth>0,name);
  }
  await p.fill('#item-name','车厘子');
  assert.equal(await p.inputValue('#item-cat'),'水果');
@@ -196,6 +202,24 @@ async function test(){
  await p.waitForSelector('#waste-list summary:has-text("测试红糖")',{state:'detached'});
  await p.click('#undo-delete');
  await p.waitForSelector('#waste-list summary:has-text("测试红糖")');
+ failCamera=true;
+ const isolated=await browser.newContext({viewport:{width:390,height:844}});
+ const probe=await isolated.newPage();
+ probe.setDefaultTimeout(10000);
+ await probe.goto('http://127.0.0.1:'+server.address().port);
+ await probe.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+ await probe.click('#quick-add');
+ await probe.fill('#item-name','相机');
+ await probe.waitForSelector('#art-preview .unavailable');
+ await isolated.setOffline(true);
+ await probe.fill('#item-name','牙刷');
+ await probe.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0);
+ await probe.fill('#item-name','相机');
+ await probe.waitForSelector('#art-preview .unavailable');
+ failCamera=false;
+ await isolated.setOffline(false);
+ await probe.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0 && !document.querySelector('#art-preview .unavailable'));
+ await isolated.close();
  console.log('checks',errors);assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 }

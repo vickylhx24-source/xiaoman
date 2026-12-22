@@ -1,17 +1,34 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v18';
+const CACHE = 'item-keeper-v19';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
   './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
    './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.png', './assets/app/basket.png', './assets/app/categories.png', './assets/items/daily.png', './assets/items/wardrobe.png',
   './assets/items/veg.png', './assets/items/fruit.png', './assets/items/protein.png', './assets/items/pantry.png', './assets/items/care.png', './assets/items/home.png', './assets/items/tools.png', './assets/recipes/dishes.png',
-  './assets/items/essentials.png', './assets/items/greens.png', './assets/items/plants.png', './assets/items/orchard.png', './assets/items/grains.png', './assets/items/market.png', './assets/items/kitchen.png', './assets/items/clean.png', './assets/items/personal.png', './assets/items/staples.png', './assets/items/house.png', './assets/items/special.png',
+  './assets/items/camera.png', './assets/items/essentials.png', './assets/items/greens.png', './assets/items/plants.png', './assets/items/orchard.png', './assets/items/grains.png', './assets/items/market.png', './assets/items/kitchen.png', './assets/items/clean.png', './assets/items/personal.png', './assets/items/staples.png', './assets/items/house.png', './assets/items/special.png',
   './assets/recipes/dish-4.png', './assets/recipes/dish-7.png', './assets/recipes/dish-5.png', './assets/items/tea.png'
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const isPicture = path => path.startsWith('./assets/');
+    await cache.addAll(ASSETS.filter(path=>!isPicture(path)));
+    const queue = ASSETS.filter(isPicture);
+    // 单张图下载失败不影响应用安装，其余图片仍可离线使用。
+    async function download() {
+      while (queue.length) {
+        const path = queue.shift();
+        try {
+          const response = await fetch(path,{signal:AbortSignal.timeout?.(15000)});
+          if (response.ok && response.headers.get('content-type')?.startsWith('image/')) await cache.put(path,response);
+        } catch { /* 下次访问时再请求 */ }
+      }
+    }
+    await Promise.all(Array.from({length:4},download));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
@@ -22,13 +39,13 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin || e.request.cache === 'no-store') return;
-  if (/\/(?:dish-\d+\.png|ocr\/[^/]+)$/.test(url.pathname)) {
-    // 菜品图集和本地识别组件按需缓存，不拖慢首次安装。
+  if (url.pathname.includes('/assets/') || /\/ocr\/[^/]+$/.test(url.pathname)) {
+    // 本版本已缓存的图集直接读取，缺失时按需补齐。
     e.respondWith(caches.open(CACHE).then(async cache => {
       const hit = await cache.match(e.request);
       if (hit) return hit;
       const res = await fetch(e.request);
-      if (res.ok) await cache.put(e.request, res.clone()).catch(() => {});
+      if (res.ok && (!url.pathname.includes('/assets/') || res.headers.get('content-type')?.startsWith('image/'))) await cache.put(e.request, res.clone()).catch(() => {});
       return res;
     }));
     return;

@@ -131,6 +131,9 @@ window.KB = (function () {
 
   // 每张图集按行读取 25 格；同格别名用竖线分开。
   const extraSheets = {
+    camera: ['摄影与办公', [
+      ['数码文具','相机|照相机|摄影机|数码相机|单反|微单|拍立得 相机电池|摄影机电池|单反电池|微单电池|相机备用电池 订书机|订书器|钉书机|订书钉机 卷笔刀|削笔刀|转笔刀|削笔器|刨笔刀 订书钉|订书针|钉书针|钉书钉 镜头|相机镜头 内存卡|存储卡|sd卡|tf卡 三脚架|相机支架 相机包|摄影包 相机充电器|相机电池充电器 镜头盖 相机背带|相机肩带 气吹|吹气球 读卡器 移动硬盘 长尾夹|燕尾夹 便签纸|便利贴|便签 胶带座 计算器 笔芯 打孔器 起钉器|拔钉器 放大镜 文件夹|文件袋 圆规']
+    ]],
     essentials: ['家用小物', [
       ['日用品','针线盒|针线包|缝纫盒|针线套装 卷尺|钢卷尺|伸缩尺 镜子|化妆镜|梳妆镜|台镜 梳子|木梳|发梳|气垫梳|梳头梳'],
       ['数码文具','笔记本|记事本|手账本|日记本|笔记簿 笔|签字笔|水笔'],
@@ -228,6 +231,8 @@ window.KB = (function () {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
     if (/笔记本电脑|笔电/.test(text)) return exactArt.get('笔记本电脑');
+    if (/相机.*电池.*充电/.test(text)) return exactArt.get('相机充电器');
+    if (/(相机|单反|微单|摄影机).*电池/.test(text)) return exactArt.get('相机电池');
     if (exactArt.get(text)) return exactArt.get(text);
     const plain = text.replace(/^(?:新鲜|有机|冷冻|速冻|散装|袋装|进口|国产|冻|鲜)+/,'');
     if (plain.length>1 && exactArt.has(plain)) return exactArt.get(plain);

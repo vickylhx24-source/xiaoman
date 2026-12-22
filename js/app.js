@@ -66,6 +66,21 @@
 
   // ---------- 初始化 ----------
   async function init() {
+    document.addEventListener('error', e=>{
+      const img = e.target;
+      if (!img.matches?.('img.item-sprite')) return;
+      img.parentElement.classList.add('unavailable');
+      if (!img.dataset.retried && navigator.onLine) {
+        img.dataset.retried = '1';
+        setTimeout(()=>{ if (img.isConnected) img.src = img.src; },2000);
+      }
+    },true);
+    document.addEventListener('load', e=>{
+      if (e.target.matches?.('img.item-sprite')) e.target.parentElement.classList.remove('unavailable');
+    },true);
+    window.addEventListener('online',()=>{
+      document.querySelectorAll('.unavailable img.item-sprite').forEach(img=>{img.src=img.src;});
+    });
     await DB.open();
     state.settings.personal = await DB.getSetting('personal') || { aliases:[], categories:[], locations:[] };
     applyPersonal();
@@ -899,9 +914,9 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
-    if (art?.recipeSheet) return dishArt({}, 'thumb', {sheet:art.recipeSheet,index:art.index,label:art.label});
+    const file = art?.recipeSheet ? 'recipes/dish-'+art.recipeSheet+'.png' : 'items/'+art?.sheet+'.png';
     if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'png')+'" alt="'+escapeHtml(art.label)+'">';
-    if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
+    if (!art?.sheet && !art?.recipeSheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
     const offset = {
       veg: [3,28,53,76,100], fruit: [2,27,52,76,100], care: [2,29,54,78,100],
@@ -909,7 +924,7 @@
     };
     const x = (art.index % 5) * 25;
     const y = (offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
-    return `<span aria-hidden="true" class="category-art thumb"><span style="width:90%;height:90%;background-image:url('./assets/items/${art.sheet}.png');background-size:500% auto;background-position:${x}% ${y}%"></span></span>`;
+    return '<span class="category-art thumb"><span class="sprite-window" data-label="'+escapeHtml(art.label)+'"><img class="item-sprite" alt="'+escapeHtml(art.label)+'" src="./assets/'+file+'" style="left:-'+(4*x)+'%;top:-'+(4*y)+'%"></span></span>';
   }
 
   function pictureKey(kind, name) {

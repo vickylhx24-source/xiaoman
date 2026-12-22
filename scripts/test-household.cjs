@@ -13,7 +13,7 @@ async function run() {
   w.confirm = () => true;
   w.HTMLCanvasElement.prototype.getContext = () => new Proxy({},{get:()=>()=>{}});
   const el = id => w.document.getElementById(id);
-  for (const file of ['knowledge','db','recipes','nutrition','app']) {
+  for (const file of ['knowledge','db','recipes','nutrition','spaces','app']) {
     w.eval(read('js/'+file+'.js').replace(/  \/\/ ---------- 启动 ----------[\s\S]*$/, `
     window.ui = {recipeGroup,cycleHints, saveBackupAs, dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
       prepareMeal, saveMeal, weekData, openNutriSheet, onNutriSubmit, loadNutrition, changeBatch, stockPurchase,

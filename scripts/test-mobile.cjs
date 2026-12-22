@@ -44,6 +44,10 @@ async function test(){
  await p.setViewportSize({width:390,height:844});
  await nav('items');
  assert.match(await p.locator('.stock-title').first().textContent(),/已过期/);
+ await p.click('#space-map summary');
+ await p.click('#room-links button:first-child');
+ assert(await p.locator('#items-list .card').count()>0);
+ await p.selectOption('#space-filter select:first-child','');
  await p.selectOption('#filter-location','冰箱-冷藏室');
  assert(await p.locator('#items-list .card').count()>0);
  await p.selectOption('#filter-location','');
@@ -155,7 +159,23 @@ async function test(){
  await p.fill('#item-name','测试牙刷');
  assert.equal(await p.inputValue('#item-cat'),'日用品');
  assert.equal(await p.inputValue('#item-loc'),'厨房-储物柜');
+ const cascade=p.locator('#space-entry select');
+ await cascade.nth(0).selectOption('客厅');
+ for(const unit of ['冰箱-冷藏室','冰箱-门架','冰箱-冷冻室']){
+   await cascade.nth(1).selectOption(unit);
+   assert.equal(await cascade.nth(2).locator('option').count(),4);
+   await cascade.nth(2).selectOption('第3层');
+   assert.equal(await p.inputValue('#item-loc'),unit+'-第3层');
+ }
+ await cascade.nth(0).selectOption('卧室');
+ await cascade.nth(1).selectOption('一号衣柜');
+ assert.equal(await cascade.nth(2).locator('option').count(),3);
+ await cascade.nth(1).selectOption('二号衣柜');
+ await cascade.nth(2).selectOption('右侧第3层');
+ assert.equal(await p.inputValue('#item-loc'),'卧室-二号衣柜-右侧第3层');
  await p.fill('#item-loc','卧室-床头柜第二层');
+ await p.click('#remember-place');
+ await p.click('#my-places button:last-child');
  await p.selectOption('#item-cat','其他');
  await p.fill('#item-name','我的牙刷');
  assert.equal(await p.inputValue('#item-cat'),'其他');

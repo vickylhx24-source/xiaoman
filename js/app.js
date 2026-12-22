@@ -187,8 +187,29 @@
       setLocation(e.target.value);
       e.target.selectedIndex = 0;
     };
-    $('item-loc').oninput = () => { $('item-form').dataset.locationLocked = '1'; };
-    $('filter-location').onchange = renderItems;
+    $('item-loc').oninput = () => { syncEntry($('item-loc').value); $('item-form').dataset.locationLocked = '1'; };
+    syncEntry = Spaces.picker($('space-entry'), value=>{
+      $('item-form').dataset.locationLocked='1';
+      setLocation(value);
+    });
+    function filterSpace(value) {
+      spacePath=value;
+      $('filter-location').value='';
+      renderItems();
+    }
+    syncFilter = Spaces.picker($('space-filter'),filterSpace);
+    $('filter-location').onchange = ()=>{ spacePath=''; syncFilter(); renderItems(); };
+    $('remember-place').onclick=async()=>{
+      const value=$('item-loc').value.trim();
+      if (!value) return toast('请先输入位置');
+      const places=state.settings.personal.locations;
+      if (places.includes(value)) return toast('已在常用位置中');
+      places.push(value);
+      await persistPersonal();
+      applyPersonal();
+      buildLocationSelect();
+      toast('已保存常用位置');
+    };
     $('art-search').addEventListener('input', renderGallery);
     $('art-search').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
     $('art-picker').addEventListener('toggle', () => { if ($('art-picker').open) renderGallery(); });
@@ -399,8 +420,10 @@
   function buildCatSelect() {
     $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
   }
+  let syncEntry, syncFilter, spacePath='';
   function setLocation(value) {
     $('item-loc').value = value || '';
+    syncEntry?.(value || '');
   }
   function lastItem(name) {
     return state.items.filter(it=>it.name.trim().toLowerCase()===name.trim().toLowerCase())
@@ -464,6 +487,13 @@
     $('item-suggestion').textContent = cat.shelf ? '未填到期日和开封日期时，按分类估算 '+cat.shelf+' 天，可在下方修改。' : '';
   }
   function buildLocationSelect() {
+    $('my-places').replaceChildren(...state.settings.personal.locations.map(value=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=value;
+      button.onclick=()=>{ setLocation(value); $('item-form').dataset.locationLocked='1'; };
+      return button;
+    }));
     const recent = state.items.filter(i=>i.location).sort((a,b)=>b.updatedAt-a.updatedAt).map(i=>i.location);
     const choices = [...new Set([...recent,...KB.locations])];
     $('loc-choice').innerHTML = '<option value="" disabled selected>常用位置</option>' +
@@ -498,6 +528,7 @@
     state.filter.cat = state.filter.member = '全部';
     state.filter.q = $('search-q').value = '';
     $('filter-location').value = '';
+    spacePath=''; syncFilter();
     $('filter-cat').value = $('filter-member').value = '全部';
     state.filter.status = (status === 'total' || status === '') ? '' : status;
     showView('items');
@@ -800,7 +831,21 @@
     const places = [...new Set(state.items.map(i=>i.location).filter(Boolean))];
     pick.innerHTML = '<option value="">全部位置</option>'+places.map(l=>'<option>'+escapeHtml(l)+'</option>').join('');
     if (places.includes(place)) pick.value = place;
+    const rooms=Object.keys(Spaces.rooms);
+    $('room-links').replaceChildren(...[...rooms,''].map(room=>{
+      const button=document.createElement('button');
+      button.textContent=room ? room+' '+state.items.filter(i=>Spaces.roomOf(i.location)===room).length : '全部空间';
+      button.onclick=()=>{
+        syncFilter(room);
+        $('space-filter').firstChild.dispatchEvent(new Event('change',{bubbles:true}));
+        $('space-map').open=false;
+      };
+      return button;
+    }));
     let list = state.items.filter(i=>!pick.value || i.location===pick.value);
+    if (spacePath) list=list.filter(i=>rooms.includes(spacePath)
+      ? Spaces.roomOf(i.location)===spacePath
+      : i.location===spacePath || i.location?.startsWith(spacePath+'-'));
     if (f.cat !== '全部') list = list.filter(i => i.category === f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
     if (f.q) list = list.filter(i => [i.name,i.location].join(' ').toLowerCase().includes(f.q.toLowerCase()));

@@ -112,6 +112,18 @@
     $('btn-batch').addEventListener('click', () => showSheet('sheet-batch', true));
     $('btn-photo').addEventListener('click', () => $('file-photo').click());
     $('file-photo').addEventListener('change', onPhotoPicked);
+    $('item-name').addEventListener('input', previewArt);
+    $('item-cat').addEventListener('change', previewArt);
+    $('art-search').addEventListener('input', renderGallery);
+    $('art-search').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+    $('art-picker').addEventListener('toggle', () => { if ($('art-picker').open) renderGallery(); });
+    $('art-controls').addEventListener('click', e => {
+      const button = e.target.closest('[data-art]');
+      if (!button) return;
+      $('item-form').dataset.art = button.dataset.art;
+      $('art-picker').open = false;
+      previewArt();
+    });
     $('item-form').addEventListener('submit', onItemSubmit);
     $('item-cancel').addEventListener('click', () => showSheet('sheet-item', false));
     $('item-del').addEventListener('click', deleteEditing);
@@ -379,6 +391,7 @@
     $('item-unit').value = unit;
     $('item-cat').value = cat;
     if (loc) $('item-loc').value = loc; else $('item-loc').value = KB.categoryById(cat).loc;
+    previewArt();
     toast('已识别：' + name.trim());
   }
 
@@ -401,16 +414,10 @@
         c.getContext('2d').drawImage(img, 0, 0, width, height);
         const data = c.toDataURL('image/jpeg', 0.7);
         // 如果在物品表单里，则存到表单暂存；否则作为新物品照片
-        if ($('sheet-item').classList.contains('show')) {
-          $('item-photo-preview').src = data;
-          $('item-photo-preview').style.display = 'block';
-          $('item-form').dataset.photo = data;
-        } else {
-          openItemSheet(null);
-          $('item-photo-preview').src = data;
-          $('item-photo-preview').style.display = 'block';
-          $('item-form').dataset.photo = data;
-        }
+        if (!$('sheet-item').classList.contains('show')) openItemSheet(null);
+        $('item-form').dataset.photo = data;
+        $('item-form').dataset.art = '';
+        previewArt();
       };
       img.src = reader.result;
     };
@@ -464,11 +471,15 @@
     const f = $('item-form');
     f.reset();
     f.dataset.photo = '';
-    $('item-photo-preview').style.display = 'none';
+    f.dataset.art = '';
+    $('art-picker').open = false;
+    $('art-search').value = '';
+    $('item-photo-preview').removeAttribute('src');
     $('item-member').value = state.settings.member;
     if (id) {
       const it = state.items.find(x => x.id === id);
       if (!it) return;
+      f.dataset.art = it.art || '';
       $('item-title').textContent = '编辑物品';
       $('item-name').value = it.name;
       $('item-cat').value = it.category;
@@ -483,7 +494,7 @@
       $('item-price').value = it.price;
       $('item-note').value = it.note;
       $('item-member').value = it.member;
-      if (it.photo) { $('item-photo-preview').src = it.photo; $('item-photo-preview').style.display = 'block'; f.dataset.photo = it.photo; }
+      if (it.photo) f.dataset.photo = it.photo;
       $('item-del').style.display = 'block';
     } else {
       $('item-title').textContent = '添加物品';
@@ -493,6 +504,7 @@
         if (!$('item-loc').value) $('item-loc').value = KB.categoryById($('item-cat').value).loc;
       };
     }
+    previewArt();
     showSheet('sheet-item', true);
   }
 
@@ -513,6 +525,7 @@
       price: $('item-price').value === '' ? '' : Number($('item-price').value),
       note: $('item-note').value.trim(),
       member: $('item-member').value,
+      art: f.dataset.art || '',
       photo: f.dataset.photo || ''
     };
     if (!data.name) { toast('请填写物品名称'); return; }
@@ -596,7 +609,7 @@
     if (s.stockLow) badges += '<span class="badge yellow">库存不足</span>';
     if (s.opened) badges += '<span class="badge gray">已开封</span>';
     const expLine = s.eff ? `到期/开封后：${fmtDate(s.eff)}${s.expiryDays != null ? `（${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}）` : ''}` : '未设到期';
-    const photo = it.photo ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id);
+    const photo = it.photo && !it.art ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art);
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
     return `<div class="card pri-${s.primary}">
@@ -758,13 +771,51 @@
     猪肉类:[126,1119,250], 其他肉荤:[388,1119,264,228], 饮品:[626,1119,190,240],
     蔬菜:[859,1119,268,246], 菜肴:[1123,1119,252]
   };
-  function itemThumbnail(name, category) {
-    const art = KB.itemIllustration(name);
-    if (!art) return categoryArt(category, 'thumb');
+  const illustrations = [...KB.gallery, ...Object.keys(artFrames).map(label =>
+    ({ label, group: '分类图', id: 'cat-' + label }))];
+  const artById = new Map(illustrations.map(art => [art.id, art]));
+
+  function itemThumbnail(name, category, id) {
+    const art = artById.get(id) || KB.itemIllustration(name);
+    if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
+    const row = Math.floor(art.index / 5);
+    const offset = {
+      veg: [3,28,53,76,100], fruit: [2,27,52,76,100], care: [2,29,54,78,100],
+      tools: [3,29,54,78,100], protein: [0,25,50,75,100], wardrobe: [0,26,52,76,100]
+    };
     const x = (art.index % 5) * 25;
-    const y = [1.4, 26.4, 51, 75.8, 100][Math.floor(art.index / 5)];
-    return `<span aria-hidden="true" class="category-art thumb item-${art.sheet}"><span style="background-position:${x}% ${y}%"></span></span>`;
+    const y = (offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
+    return `<span aria-hidden="true" class="category-art thumb"><span style="width:90%;height:90%;background-image:url('./${art.sheet}.png');background-size:500% auto;background-position:${x}% ${y}%"></span></span>`;
   }
+
+  function previewArt() {
+    const { photo, art } = $('item-form').dataset;
+    const usePhoto = photo && !art;
+    const name = $('item-name').value;
+    const category = $('item-cat').value;
+    $('art-photo').hidden = !photo;
+    $('item-photo-preview').style.display = usePhoto ? 'block' : 'none';
+    if (usePhoto && $('item-photo-preview').getAttribute('src') !== photo) $('item-photo-preview').src = photo;
+    $('art-preview').innerHTML = usePhoto ? '' : itemThumbnail(name, category, art);
+    $('art-label').textContent = usePhoto ? '使用照片' : artById.has(art)
+      ? '已选 · ' + artById.get(art).label : '自动 · ' + (KB.itemIllustration(name)?.label || category);
+  }
+
+  function renderGallery() {
+    const q = $('art-search').value.trim().toLowerCase();
+    let html = '', group = '';
+    for (const art of illustrations) {
+      if (q && ![art.label, art.group, art.pattern?.source || ''].some(t => t.toLowerCase().includes(q))) continue;
+      if (group !== art.group) {
+        group = art.group;
+        html += '<strong>' + group + '</strong>';
+      }
+      html += `<button type="button" data-art="${art.id}" aria-pressed="${$('item-form').dataset.art === art.id}">${itemThumbnail('', '', art.id)}${art.label}</button>`;
+    }
+    $('art-grid').innerHTML = html || '<strong>没找到插画，试试其他名称</strong>';
+    $('art-grid').scrollTop = 0;
+  }
+
   function categoryArt(name, cls) {
     const [x,y,w,h=w] = Object.hasOwn(artFrames,name) ? artFrames[name] : artFrames.其他;
     const side = Math.max(w,h);

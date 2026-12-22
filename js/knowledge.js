@@ -72,24 +72,41 @@ window.KB = (function () {
       /枕头|枕芯|枕套|乳胶枕/, /被子|棉被|被芯|被套|羽绒被|空调被|毛毯|毯子/, /衣架|衣撑|衣挂/, /床单|床笠|床垫|床罩/, /闹钟|闹铃/
     ]
   };
+  // 每组按图集位置排列，竖线分隔别名。已保存的编号依赖格子顺序。
+  const sheets = {
+    daily: ['洗护清洁', '牙刷 牙膏 牙线 漱口水 剃须刀 洗发水 沐浴露 香皂 梳子 毛巾 抽纸 卫生纸 湿巾 卫生巾 棉签 洗衣液 洗洁精 百洁布 清洁手套 垃圾袋 扫把 拖把 马桶刷 抹布 电池'],
+    wardrobe: ['衣物床品', '衣服 衬衫 毛衣 羽绒服 卫衣 牛仔裤 短裤 半身裙 连衣裙 睡衣 袜子 内裤 文胸 运动鞋 拖鞋 帽子 围巾 手套 背包 雨伞 枕头 被子 衣架 床单 闹钟'],
+    veg: ['蔬菜', '番茄|西红柿|圣女果 黄瓜|青瓜 土豆|洋芋|马铃薯 胡萝卜|红萝卜 洋葱 西兰花|西蓝花 大白菜|白菜|娃娃菜 小白菜|青菜|上海青 菠菜 生菜 茄子 青椒|彩椒|甜椒 玉米 南瓜 红薯|地瓜|番薯 香菇|蘑菇 金针菇 莲藕|藕 白萝卜|萝卜 四季豆|豆角 大蒜|蒜头|蒜 生姜|姜 小葱|香葱|大葱|葱 香菜|芫荽 辣椒|小米辣'],
+    fruit: ['水果饮品', '苹果 香蕉 橙子|橙|桔子|橘子 梨 葡萄|提子 草莓 蓝莓 西瓜 芒果 牛油果|鳄梨 桃子|水蜜桃|黄桃 樱桃|车厘子 菠萝|凤梨 猕猴桃|奇异果 柠檬 火龙果 荔枝 哈密瓜|甜瓜 西柚|柚子|葡萄柚 红枣|椰枣 牛奶|鲜奶 酸奶|优格 咖啡 茶叶|绿茶|红茶 矿泉水|纯净水|饮用水'],
+    protein: ['肉蛋水产', '鸡胸肉|鸡胸 鸡翅 鸡腿 鸭肉|整鸭 排骨|猪肋排 五花肉|猪肉 里脊 肉末|肉馅|肉沫 牛排|牛肉 牛腩 羊排 羊肉卷|羊肉 培根 香肠|腊肠|火腿肠 火腿 鲜鱼|鱼 三文鱼|鲑鱼 虾 螃蟹|蟹 鱿鱼 蛤蜊|花甲 扇贝 鸡蛋|鸡子 豆腐 奶酪|芝士|起司'],
+    pantry: ['粮油调味与零食', '生抽|酱油 老抽 蚝油 醋 料酒 食盐|盐 白糖|砂糖|方糖 胡椒|黑胡椒 辣椒酱|老干妈 香油|芝麻油 食用油|花生油|菜籽油|橄榄油|玉米油 番茄酱|西红柿酱 沙拉酱|蛋黄酱 蜂蜜 果酱|草莓酱|蓝莓酱 大米|糙米 面粉|小麦粉 挂面|面条|意面 燕麦|麦片 面包|吐司 泡面|方便面 薯片|土豆片 坚果|核桃|腰果 巧克力 可乐'],
+    care: ['美妆医药', '面膜 面霜|保湿霜 精华 防晒霜|防晒 口红|唇膏 卸妆水|卸妆油 洗面奶|洁面 香水 眼影 睫毛膏 粉饼|粉底 腮红 指甲油 眼线笔 美妆蛋 创可贴|创口贴 体温计|温度计 口罩 眼药水|滴眼液 药片|感冒药 药膏|软膏 止咳糖浆|糖浆 纱布 碘伏|碘酒 胶囊'],
+    home: ['厨房家居', '平底锅|炒锅|煎锅 汤锅|炖锅 饭碗|碗 盘子|餐盘 筷子 勺子|汤匙 叉子 菜刀 砧板|菜板 锅铲 保鲜膜 保鲜袋|密封袋 锡纸|铝箔 饭盒|便当盒|保鲜盒 玻璃杯|水杯 水壶 电饭煲|电饭锅 搅拌机|破壁机|榨汁机 保温杯 沥水篮|滤盆 消毒液 香薰|空气清新剂 除湿袋|除湿盒 驱蚊液|防蚊液|花露水 粘毛器|粘毛滚'],
+    tools: ['数码文具', '充电器|充电头 数据线|充电线 耳机 充电宝|移动电源 插线板|排插|插排 手机|苹果手机 笔记本电脑|电脑 鼠标 键盘 U盘 圆珠笔|中性笔|钢笔|笔 铅笔 笔记本|记事本 剪刀 胶带 钥匙 收纳盒|收纳箱 尺子|直尺 橡皮擦|橡皮 胶棒|固体胶 订书机 回形针|曲别针 手电筒 灯泡 螺丝刀']
+  };
+  const gallery = Object.entries(sheets).flatMap(([sheet, [group, words]]) =>
+    words.split(' ').map((word, index) => {
+      const label = word.split('|')[0];
+      const pattern = itemSheets[sheet]?.[index] || new RegExp(word, 'i');
+      return { sheet, index, group, label, pattern, id: sheet + '-' + index };
+    }));
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
     let best = null, length = 0;
-    for (const [sheet, patterns] of Object.entries(itemSheets)) {
-      patterns.forEach((pattern, index) => {
-        const match = text.match(pattern);
-        if (match && match[0].length > length) {
-          best = { sheet, index };
-          length = match[0].length;
-        }
-      });
+    for (const art of gallery) {
+      const match = text.match(art.pattern);
+      if (!match || match[0].length < length) continue;
+      if (match[0].length === length && match.index === 0) continue;
+      best = art;
+      length = match[0].length;
     }
     return best;
   }
 
   function classifyByName(name) {
-    if (itemIllustration(name)) return '日用品';
+    const art = itemIllustration(name);
+    if (art && ['daily','wardrobe','home','tools'].includes(art.sheet)) return '日用品';
     if (!name) return '其他';
     const n = name.toLowerCase();
     for (const cat in classifyHints) {
@@ -111,5 +128,5 @@ window.KB = (function () {
     return categories.find(c => c.id === id) || categories[categories.length - 1];
   }
 
-  return { categories, afterOpen, units, locations, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
+  return { categories, afterOpen, units, locations, gallery, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
 })();

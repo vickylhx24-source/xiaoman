@@ -357,6 +357,16 @@ body {
 .category-art > span { background: url('./categories.png') no-repeat; }
 .group-icon { width: 26px; height: 26px; margin-right: 5px; border-radius: 7px; }
 
-.item-daily > span, .item-wardrobe > span { width: 90%; height: 90%; background-size: 500% auto; }
-.item-daily > span { background-image: url('./daily.png'); }
-.item-wardrobe > span { background-image: url('./wardrobe.png'); }
+
+#art-controls { margin-bottom: 14px; padding: 10px; border-radius: 12px; background: var(--bg); font-size: 13px; }
+.art-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#art-preview:empty { display: none; }
+#art-label { flex: 1; min-width: 64px; color: var(--muted); }
+#art-controls button, #art-search { border: 1px solid var(--line); border-radius: 9px; padding: 8px; background: var(--card); color: var(--primary); }
+#art-controls button, #art-picker summary { cursor: pointer; }
+#art-picker summary { padding: 10px 0 2px; color: var(--primary); font-weight: 600; }
+#art-search { width: 100%; margin: 8px 0; font-size: 16px; }
+#art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px,1fr)); gap: 5px; max-height: min(36vh,320px); overflow-y: auto; overscroll-behavior: contain; }
+#art-grid strong { grid-column: 1 / -1; padding: 6px 0; }
+#art-grid button { display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 12px; padding: 5px 0; color: inherit; }
+#art-grid button[aria-pressed=true], #art-grid button:hover { border-color: var(--primary); background: #e6f4ea; }

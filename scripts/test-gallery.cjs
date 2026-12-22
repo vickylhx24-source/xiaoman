@@ -1,0 +1,54 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const fields = {};
+const document = {
+  readyState: 'loading', addEventListener() {},
+  getElementById(id) {
+    assert(read('index.html').includes('id="' + id + '"'), id);
+    return fields[id] ||= { value: '', style: {}, dataset: {}, getAttribute(key) { return this[key]; } };
+  }
+};
+const context = vm.createContext({ window: {}, document });
+vm.runInContext(read('js/knowledge.js'), context);
+vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
+  '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
+const { KB, ui } = context.window;
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 250);
+for (const art of KB.gallery) {
+  assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
+  assert(ui.itemThumbnail('', '', art.id).includes(art.sheet + '.png'));
+}
+for (const [name, label] of Object.entries({
+  洋芋:'土豆', 马铃薯:'土豆', 西红柿:'番茄', 番茄酱:'番茄酱', 苹果手机:'手机',
+  '儿童牙刷':'牙刷', 'T 恤':'衣服', '纯牛奶':'牛奶', '洗衣液':'洗衣液'
+})) assert.equal(KB.itemIllustration(name)?.label, label, name);
+const field = document.getElementById;
+field('art-search').value = '洋芋';
+ui.renderGallery();
+assert(field('art-grid').innerHTML.includes('土豆'));
+field('art-search').value = '';
+ui.renderGallery();
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 250);
+const data = field('item-form').dataset;
+data.photo = 'photo';
+ui.previewArt();
+assert.equal(field('item-photo-preview').style.display, 'block');
+data.art = 'veg-2';
+field('item-name').value = '苹果';
+ui.previewArt();
+assert.equal(field('art-label').textContent, '已选 · 土豆');
+assert.equal(field('item-photo-preview').style.display, 'none');
+data.art = 'auto';
+ui.previewArt();
+assert.equal(field('art-label').textContent, '自动 · 苹果');
+data.art = '';
+ui.previewArt();
+assert.equal(field('item-photo-preview').src, 'photo');
+const assets = vm.runInNewContext(read('sw.js').split('self.addEventListener')[0] + 'ASSETS');
+for (const asset of assets) assert(fs.existsSync(path.join(root, asset)), asset);
+for (const art of KB.gallery) assert(assets.includes('./' + art.sheet + '.png'));
+console.log('图库、名称匹配、搜索、预览切换和离线资源检查通过');

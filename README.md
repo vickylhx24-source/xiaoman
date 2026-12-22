@@ -79,3 +79,16 @@
 ## 📄 许可证
 
 本项目以 MIT 许可证开源，可自由使用、修改与分发。
+
+### 手机布局与离线回归测试
+
+在项目根目录运行以下命令。默认使用 Windows 上的 Chrome，也可用环境变量 CHROME_PATH 指定浏览器路径。
+
+```powershell
+npm install --prefix node_modules/browser-tests --no-save --ignore-scripts playwright-core@1.56.1
+node scripts/test-mobile.cjs
+```
+
+测试使用临时浏览器配置和本机 HTTP 服务，检查 320、390、430、1100 像素宽的页面，以及多餐保存、饮食日历、批量收藏、配图记忆和断网重载。截图保存在 node_modules 下。
+
+批量收藏时每行粘贴一条含链接的分享文案。分享内容先存入待整理，之后可补充图片、步骤和备注。支持文件选择器的浏览器可把 JSON 备份另存到用户指定的同步文件夹。备份包含照片和个人记录，请选择私有目录。

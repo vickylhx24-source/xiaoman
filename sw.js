@@ -1,9 +1,9 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v9';
+const CACHE = 'item-keeper-v10';
 const ASSETS = [
   './', './index.html', './styles.css',
   './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
-  './manifest.webmanifest', './icon.svg', './categories.png', './daily.png', './wardrobe.png',
+  './manifest.webmanifest', './icon.svg', './basket.png', './categories.png', './daily.png', './wardrobe.png',
   './veg.png', './fruit.png', './protein.png', './pantry.png', './care.png', './home.png', './tools.png', './dishes.png'
 ];
 

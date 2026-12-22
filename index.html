@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#2f7d4f">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f7f1">
   <title>小满 · 家用库存助手</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -12,12 +12,12 @@
 </head>
 <body>
   <header class="appbar">
-    <div class="brand">📦 小满</div>
+    <div class="brand"><img src="./icon.svg" width="30" height="30" alt=""> 小满</div>
     <div class="appbar-actions">
-      <button id="btn-scan" class="icon-btn" title="扫码">🔍</button>
-      <button id="btn-voice" class="icon-btn" title="语音">🎙️</button>
-      <button id="btn-batch" class="icon-btn" title="小票批量">🧾</button>
-      <button id="btn-photo" class="icon-btn" title="拍照">🖼️</button>
+      <button id="btn-scan" class="icon-btn" title="扫码"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V4H8 M16 4H21V9 M3 15V20H8 M16 20H21V15 M3 12H21"/></svg></button>
+      <button id="btn-voice" class="icon-btn" title="语音"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5a3 3 0 0 1 6 0V11a3 3 0 0 1-6 0Z M5 10a7 7 0 0 0 14 0 M12 17V22"/></svg></button>
+      <button id="btn-batch" class="icon-btn" title="小票批量"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3H19V21L16 19L12 21L8 19L5 21Z M9 8H15 M9 12H15"/></svg></button>
+      <button id="btn-photo" class="icon-btn" title="拍照"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7H7L9 4H15L17 7H21V20H3Z M8 13a4 4 0 1 1 8 0a4 4 0 1 1-8 0"/></svg></button>
       <input type="file" id="file-photo" accept="image/*" capture="environment" hidden>
     </div>
   </header>
@@ -25,32 +25,18 @@
   <main>
     <!-- 首页 -->
     <section id="view-home" class="view active">
-      <!-- 封面 -->
       <div class="hero">
-        <div class="hero-top">
-          <div>
-            <div class="hero-date" id="hero-date"></div>
-            <div class="hero-title">小满</div>
-          </div>
-          <div class="hero-avatar">📦</div>
-        </div>
-        <div class="hero-summary" id="hero-summary">今天一切正常，囤货无忧 ✓</div>
+        <div id="hero-date"></div>
+        <h1 id="hero-greeting">今天好</h1>
+        <div id="hero-summary"></div>
+        <img src="./basket.png" alt="">
       </div>
-
+      <div class="actions">
+        <button id="quick-add"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7L12 3L21 7V17L12 21L3 17Z M3 7L12 11L21 7 M12 11V21"/></svg>添加物品</button><button id="quick-eat"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3V9Q4 12 8 12Q12 12 12 9V3 M8 3V21 M19 21V3Q15 5 15 14H19"/></svg>记录饮食</button><button id="quick-save"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3H19V21L12 16L5 21Z M9 9H15 M12 6V12"/></svg>收藏菜谱</button>
+      </div>
+      <div id="home-alerts"></div>
       <div id="home-plan"></div>
-      <button id="backup-hint" class="link-btn" hidden></button>
-      <!-- 概览 KPI -->
-      <div class="grid2">
-        <div class="kpi clickable" data-jump="total"><span class="kpi-ico">📦</span><b id="stat-total">0</b><span>物品总数</span></div>
-        <div class="kpi"><span class="kpi-ico">💰</span><b id="stat-value">¥0</b><span>库存总值</span></div>
-        <div class="kpi red clickable" data-jump="expired"><span class="kpi-ico">⛔</span><b id="stat-expired">0</b><span>已过期</span></div>
-        <div class="kpi orange clickable" data-jump="expiring"><span class="kpi-ico">⏰</span><b id="stat-expiring">0</b><span>临近过期</span></div>
-        <div class="kpi yellow clickable" data-jump="low"><span class="kpi-ico">📉</span><b id="stat-low">0</b><span>库存不足</span></div>
-        <div class="kpi"><span class="kpi-ico">🗑️</span><b id="stat-waste">¥0</b><span>累计浪费</span></div>
-      </div>
-
-      <div id="home-alerts" class="alerts"></div>
-
+      <div id="home-diet" class="card-block"></div>
       <!-- 待购 -->
       <div id="home-shopping" class="card-block" style="display:none">
         <h2>🛒 待购清单 <span id="home-shop-count" class="muted"></span></h2>
@@ -65,11 +51,8 @@
         <button id="home-cal-btn" class="block-btn outline">⬇️ 更新并下载日历(.ics)</button>
       </div>
 
-      <div class="card-block">
-        <h2>分类分布</h2>
-        <canvas id="chart-cat" class="chart"></canvas>
-      </div>
-      <p class="tip">💡 点底部「物品」管理清单，「提醒」看临期与补货，「菜谱」看临期推荐与收藏，「统计」看浪费趋势。手机浏览器里点 ⋯ →「添加到主屏幕」即可当 APP 用。</p>
+      <button class="link-btn" id="stats-home">库存统计与待购清单 →</button>
+      <button id="backup-hint" class="link-btn" hidden></button>
     </section>
 
     <!-- 物品 -->
@@ -98,6 +81,7 @@
 
     <!-- 统计 -->
     <section id="view-stats" class="view">
+      <div class="grid2"><div class="kpi"><b id="stat-total"></b>库存批次</div><div class="kpi"><b id="stat-value"></b>库存总值</div><div class="kpi"><b id="stat-waste"></b>累计浪费</div></div>
       <div class="card-block">
         <h2>分类占比</h2>
         <canvas id="chart-cat2" class="chart"></canvas>
@@ -114,8 +98,8 @@
         <h2>浪费分类</h2>
         <canvas id="chart-waste-cat" class="chart"></canvas>
       </div>
-      <div class="card-block">
-        <h2>🛒 待购清单</h2>
+      <div class="card-block" id="shopping-card">
+        <h2>待购清单</h2>
         <div id="shopping-list" class="list"></div>
         <button id="shopping-clear" class="link-btn">清空待购</button>
       </div>
@@ -140,7 +124,8 @@
       <div id="rec-seg-mine" style="display:none">
         <h2>🍽️ 全部菜谱</h2>
         <input id="rec-search" class="rec-search" type="search" placeholder="🔍 搜索菜名 / 食材 / 标签…">
-        <button id="btn-add-recipe" class="block-btn">＋ 新增 / 从链接保存菜谱</button>
+        <button id="btn-add-recipe" class="block-btn primary">＋ 新增 / 从链接保存菜谱</button>
+        <select id="stage-filter" class="rec-search" aria-label="按状态筛选"><option value="">全部状态</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select>
         <div class="seg small scroll" id="rec-mine-cat"></div>
         <div id="rec-mine-grid" class="rec-grid"></div>
       </div>
@@ -161,6 +146,7 @@
       </div>
       <div class="card-block">
         <div id="week"></div>
+        <details class="xm-panel"><summary>饮食日历 · 点亮的日期可查看记录</summary><div id="meal-month"></div></details>
         <h2>📊 今日营养进度</h2>
         <div class="seg small" id="nutri-prog-seg">
           <button class="seg-btn active" data-cat="维生素">维生素</button>
@@ -212,6 +198,7 @@
           <button id="custom-save" class="link-btn">添加</button>
           <div id="custom-list" class="tip"></div>
         </details>
+        <button id="backup-as" class="block-btn" hidden>另存备份到本地或网盘同步目录</button>
         <button id="btn-export" class="block-btn">⬇️ 导出备份(JSON)</button>
         <label class="block-btn outline">⬆️ 导入备份
           <input id="file-import" type="file" accept="application/json" hidden></label>
@@ -245,13 +232,13 @@
 
   <!-- 底部导航 -->
   <nav class="tabbar">
-    <button class="nav-btn active" data-view="home"><span>🏠</span>首页</button>
-    <button class="nav-btn" data-view="items"><span>📋</span>物品</button>
-    <button class="nav-btn" data-view="reminders"><span>🔔</span>提醒</button>
-    <button class="nav-btn fab" id="fab-add">＋</button>
-    <button class="nav-btn" data-view="recipes"><span>🍲</span>菜谱</button>
-    <button class="nav-btn" data-view="nutrition"><span>🥗</span>营养</button>
-    <button class="nav-btn" data-view="me"><span>👤</span>我的</button>
+    <button class="nav-btn active" data-view="home"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z"/></svg>首页</button>
+    <button class="nav-btn" data-view="items"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4H21V9H3Z M5 9V21H19V9 M10 13H14"/></svg>物品</button>
+    <button class="nav-btn" data-view="reminders"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 1 1 14 0V14L21 17H3L5 14Z M10 20Q12 23 14 20"/></svg>提醒</button>
+    <button class="nav-btn fab" id="fab-add" aria-label="添加物品">＋</button>
+    <button class="nav-btn" data-view="recipes"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V13A5 5 0 0 1 7 4A6 6 0 0 1 17 4A5 5 0 0 1 18 13V20Z M6 16H18"/></svg>菜谱</button>
+    <button class="nav-btn" data-view="nutrition"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12H21Q20 21 12 21Q4 21 3 12Z M12 12Q10 3 20 3Q20 12 12 12Z M12 12Q11 5 4 6Q4 10 8 12"/></svg>营养</button>
+    <button class="nav-btn" data-view="me"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0 M4 21v-2q0-5 8-5t8 5v2"/></svg>我的</button>
   </nav>
 
   <!-- 物品表单 -->
@@ -341,6 +328,8 @@
       <label>来源链接<input id="r-source" placeholder="小红书/抖音链接（选填）"></label>
       <label>食材（每行一个，可带用量）<textarea id="r-ing" rows="4" placeholder="鸡蛋 2个&#10;牛奶 100ml&#10;吐司 2片"></textarea></label>
       <label>步骤（每行一步）<textarea id="r-steps" rows="5" placeholder="1. 吐司抹牛奶&#10;2. 烤箱180度10分钟"></textarea></label>
+      <label>状态<select id="r-stage"><option value="">自动</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select></label>
+      <label>烹饪心得<textarea id="r-note" rows="2" placeholder="下次少放盐…"></textarea></label>
       <label>标签（逗号分隔，选填）<input id="r-tags" placeholder="早餐,烘焙"></label>
       <label>分类（默认自动，也可手动调整）<select id="r-cat"></select></label>
       <details id="dish-library" class="xm-panel">
@@ -363,7 +352,7 @@
   <div id="sheet-recipe-link" class="sheet">
     <div class="sheet-head"><h2>从链接保存菜谱</h2><button id="recipe-link-cancel" class="x">✕</button></div>
     <form id="recipe-link-form" class="sheet-body">
-      <p class="tip">直接粘贴整段分享文案，小满会拆出标题和链接。配置抓取代理后还会尝试读取公开图片。</p>
+      <p class="tip">可粘贴整段分享文案。批量收藏时每行一条，先存入待整理。</p>
       <label>分享文案或链接<textarea id="r-link" rows="4" placeholder="现发同款烧烤牛肉大揭秘！减脂也能吃得好～ https://xhslink.com/…"></textarea></label>
       <div id="r-link-result" class="tip" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
       <label>补充截图（选填，支持粘贴或多选）<input id="r-share-files" type="file" accept="image/*" multiple></label>
@@ -392,7 +381,7 @@
         </label>
         <label>日期<input id="nutri-date" type="date"></label>
       </div>
-      <label>吃了什么 *<textarea id="nutri-text" rows="3" placeholder="如：西兰花炒虾仁、米饭、一碗酸奶"></textarea></label>
+      <label>吃了什么 *<textarea id="nutri-text" rows="3" placeholder="可一次写多餐，如早上鸡蛋牛奶，中午竹笋炒肉，晚上苹果酸奶"></textarea></label>
       <div class="btn-row">
         <button type="button" id="nutri-voice" class="icon-btn" title="语音">🎙️</button>
         <button type="button" id="nutri-photo" class="icon-btn" title="拍照">🖼️</button>
@@ -400,6 +389,7 @@
         <button type="button" id="nutri-parse" class="block-btn outline small">✨ 解析并记录</button>
       </div>
       <input type="file" id="nutri-file" accept="image/*" capture="environment" hidden>
+      <div id="meal-split" aria-live="polite"></div>
       <div id="meal-stock"></div>
       <details class="xm-panel"><summary>记住食物别名</summary>
         <input id="alias-input" placeholder="例如：妈妈牌豆乳" maxlength="32">

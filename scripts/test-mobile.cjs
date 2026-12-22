@@ -1,0 +1,84 @@
+const fs=require('node:fs'), path=require('node:path'), http=require('node:http'), assert=require('node:assert/strict');
+const {chromium}=require('../node_modules/browser-tests/node_modules/playwright-core');
+const root=path.resolve(__dirname,'..');
+const server=http.createServer((req,res)=>{
+ const rel=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+ if(!/^(js\/|ocr\/)?[\w.-]+\.(html|js|png|css|webmanifest|svg|gz)$/.test(rel)||!fs.existsSync(path.join(root,rel)))return res.writeHead(404).end();
+ res.setHeader('Content-Type',({html:'text/html; charset=utf-8',css:'text/css',js:'application/javascript',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'})[rel.split('.').pop()]||'application/octet-stream');
+ fs.createReadStream(path.join(root,rel)).pipe(res);
+});
+async function test(){
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,chromiumSandbox:true});
+ try{
+ const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai',locale:'zh-CN'});
+ const p=await ctx.newPage(), errors=[];
+ p.setDefaultTimeout(6000);
+ p.on('pageerror',err=>{errors.push(err.message);console.log('ERROR',err.message)});
+ p.on('dialog',d=>d.accept());
+ await p.goto('http://127.0.0.1:'+server.address().port);
+ const nav=name=>p.click('.nav-btn[data-view="'+name+'"]');
+ const snap=async name=>{await p.waitForTimeout(320);await p.screenshot({path:path.join(root,'node_modules',name+'.png')})};
+ await p.waitForSelector('#home-plan button');
+ await snap('empty');
+ await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));
+ await nav('home');await p.waitForTimeout(2500);await snap('home');
+ for (const width of [320,390,430,1100]){
+ await p.setViewportSize({width,height:844});
+ for (const v of ['items','recipes','nutrition','reminders','me','home']){
+ await nav(v);
+ const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+ if(overflow>1)errors.push(v+' '+width+' overflow '+overflow);
+ if(width===390 && ['items','nutrition','recipes'].includes(v))await snap(v);
+ }}
+ await p.setViewportSize({width:390,height:844});
+ await nav('recipes');await p.click('[data-seg=mine]');
+ await nav('nutrition');await p.click('#nutri-prog-seg button:nth-child(2)');
+ await nav('recipes');
+ if(!await p.isVisible('#rec-seg-mine'))errors.push('收藏状态丢失');
+ await nav('home');
+ assert.equal(await p.evaluate(()=>scrollY),0);
+ await p.click('#quick-eat');
+ await p.fill('#nutri-text','早上吃了两个鸡蛋喝了牛奶，中午吃了竹笋炒肉和米饭，晚上吃了苹果和酸奶。');
+ await p.waitForSelector('#meal-split p');assert.equal(await p.locator('#meal-split p').count(),3);
+ await p.click('#nutri-form [type=submit]');
+ await p.waitForSelector('#sheet-nutri:not(.show)',{state:'attached'});
+ await nav('nutrition'); assert.match(await p.textContent('#nutri-kcal'),/kcal/);
+ assert.equal(await p.evaluate(async()=> (await DB.getAllNutrition()).length),3);
+ await p.click('details:has(#meal-month) summary');
+ await p.click('#meal-month [data-prev]');await p.click('#meal-month [data-next]');
+ await p.click('#meal-month [data-date]:enabled');
+ assert.match(await p.textContent('#nutri-manage-list'),/kcal/);
+ await p.click('#nutri-manage-cancel');
+ await nav('home');await p.click('#quick-save');
+ await p.fill('#r-link','可乐鸡翅 https://xhslink.com/o/abc\n烧烤牛肉 https://xhslink.com/o/xyz');
+ await p.click('#r-fetch');
+ await p.waitForSelector('#rec-mine-grid .rec-card');assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),2);
+ await p.click('#rec-mine-grid .rec-card:first-child');
+ await p.click('#rd-edit');await p.selectOption('#r-stage','喜欢');await p.fill('#r-note','下次少放盐');
+ await p.click('#recipe-edit-form [type=submit]');
+ await p.waitForSelector('#sheet-recipe-edit:not(.show)',{state:'attached'});
+ await p.selectOption('#stage-filter','喜欢');
+ assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
+ await nav('me');await p.selectOption('#set-theme','dark');
+ await nav('home');await snap('dark');
+ await nav('me');await p.selectOption('#set-theme','light');
+ await nav('items');await p.fill('#search-q','找不到');
+ await nav('home');await p.click('.alert-counts [data-jump="expiring"]');
+ assert.equal(await p.locator('#items-list .card').count(),3);
+ await nav('home');await p.click('#quick-add');await p.fill('#item-name','测试牙刷');
+ await p.click('#art-picker summary');await p.fill('#art-search','牙刷');
+ const art=await p.locator('#art-grid button').first().getAttribute('data-art');
+ await p.locator('#art-grid button').first().click();
+ await p.click('#item-form [type=submit]');
+ await p.waitForSelector('#sheet-item',{state:'hidden'});
+ await nav('home');await p.click('#quick-add');await p.fill('#item-name','测试牙刷');
+ assert.equal(await p.getAttribute('#item-form','data-art'),art);
+ await p.click('#item-cancel');
+ await p.evaluate(()=>navigator.serviceWorker.ready);
+ await ctx.setOffline(true);await p.reload();await p.waitForSelector('#home-plan button');
+ await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/kcal/);
+ console.log('checks',errors);assert.deepEqual(errors,[]);
+ } finally {await browser.close()}
+}
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

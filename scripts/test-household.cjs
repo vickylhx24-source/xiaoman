@@ -15,7 +15,7 @@ async function run() {
   const el = id => w.document.getElementById(id);
   for (const file of ['knowledge','db','recipes','nutrition','app']) {
     w.eval(read('js/'+file+'.js').replace(/  \/\/ ---------- 启动 ----------[\s\S]*$/, `
-    window.ui = {dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
+    window.ui = {cycleHints, saveBackupAs, dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
       prepareMeal, saveMeal, weekData, openNutriSheet, onNutriSubmit, loadNutrition, changeBatch, stockPurchase,
       renderItems, renderNutrition, openRecipeEdit, removeRecords, openRecipeLink, importRecipe, onRecipeEditSubmit};
     })();`));
@@ -97,6 +97,26 @@ async function run() {
   assert.equal(w.KB.categoryById('家电').loc,'客厅');
   a.state.nutrition.push({date:a.addDays(today,-7),foods:['苹果']});
   assert(!a.weekData().counts.has('苹果'));
+  a.state.items = [{name:'牙刷',quantity:1}];
+  a.state.events = [-26,-16,-6].map(n => ({type:'consume',date:a.addDays(today,n),itemName:'牙刷'}));
+  assert.equal(a.cycleHints(),'');
+  a.state.events[0].finished = a.state.events[1].finished = true;
+  assert.equal(a.cycleHints(),'');
+  a.state.events[2].finished = true;
+  assert(a.cycleHints().includes(a.addDays(today,4)));
+  a.state.events[0].date = a.addDays(today,-80);
+  assert.equal(a.cycleHints(),'');
+  a.state.settings.personal.backup = '';
+  w.showSaveFilePicker = async () => { throw new w.DOMException('取消','AbortError'); };
+  await a.saveBackupAs();
+  assert.equal(a.state.settings.personal.backup,'');
+  let closed = false;
+  w.showSaveFilePicker = async () => ({createWritable:async()=>({
+    write:async blob=>assert(blob.size>0),close:async()=>{closed=true;}
+  })});
+  await a.saveBackupAs();
+  assert(closed);
+  assert.equal(a.state.settings.personal.backup,today);
   dom.window.close();
   console.log('家庭看板、库存与记餐、七日回顾、词典、图库、批量管理、撤销、购物入库和事务回滚通过');
 }

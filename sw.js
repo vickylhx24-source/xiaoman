@@ -1,8 +1,8 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v20';
+const CACHE = 'item-keeper-v21';
 const ASSETS = [
-  './', './index.html', './styles.css',
-  './js/app.js', './js/db.js', './js/knowledge.js', './js/recipes.js', './js/nutrition.js',
+  './', './index.html', './styles.css?v=21',
+  './js/app.js?v=21', './js/db.js?v=21', './js/knowledge.js?v=21', './js/recipes.js?v=21', './js/nutrition.js?v=21',
   './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
    './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.webp', './assets/app/basket.webp', './assets/app/categories.webp', './assets/items/daily.webp', './assets/items/wardrobe.webp',
   './assets/items/veg.webp', './assets/items/fruit.webp', './assets/items/protein.webp', './assets/items/pantry.webp', './assets/items/care.webp', './assets/items/home.webp', './assets/items/tools.webp', './assets/recipes/dishes.webp',
@@ -70,6 +70,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin || e.request.cache === 'no-store') return;
+  if (url.searchParams.has('diag') || url.searchParams.has('retry')) return;
   if (url.pathname.includes('/assets/') || /\/ocr\/[^/]+$/.test(url.pathname)) {
     // 本版本已缓存的图集直接读取，缺失时按需补齐。
     e.respondWith(caches.open(CACHE).then(async cache => {

@@ -263,6 +263,25 @@ async function test(){
  await isolated.setOffline(false);
  await probe.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0 && !document.querySelector('#art-preview .unavailable'));
  await isolated.close();
+ const embedded=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true});
+ await embedded.addInitScript(()=>{delete Navigator.prototype.serviceWorker;HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/png;base64,';});
+ const mobile=await embedded.newPage();
+ mobile.setDefaultTimeout(10000);
+ mobile.on('pageerror',err=>errors.push(err.message));
+ const base='http://127.0.0.1:'+server.address().port+'/';
+ await mobile.goto(base+'diag.html');
+ await mobile.waitForSelector('#env .ok');
+ await mobile.goto(base);
+ await mobile.click('#quick-add');
+ for(const name of ['竹笋','相机','订书机','车厘子','水饺']){
+   await mobile.fill('#item-name',name);
+   await mobile.waitForFunction(()=>{const c=document.querySelector('#art-preview canvas');return c && c.offsetWidth>30 && c.getContext('2d').getImageData(0,0,144,144).data.some((v,i)=>i%4===0&&v<180);});
+ }
+ await mobile.screenshot({path:path.join(root,'previews','embedded.png')});
+ await mobile.click('#item-cancel');await mobile.click('.nav-btn[data-view="me"]');
+ await mobile.click('#gallery-check');
+ await mobile.waitForFunction(()=>document.querySelector('#gallery-result').textContent.includes('在线可显示 35 / 35'));
+ await embedded.close();
  console.log('checks',errors);assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 }

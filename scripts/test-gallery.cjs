@@ -78,6 +78,6 @@ assert.equal(field('item-photo-preview').src, 'photo');
 assert.deepEqual(fs.readdirSync(root).filter(name=>/\.(png|svg|webp|jpe?g)$/i.test(name)),[], '图片请按用途存入 assets 子目录');
 for(const icon of JSON.parse(read('manifest.webmanifest')).icons) assert(fs.existsSync(path.join(root,icon.src)),icon.src);
 const assets = vm.runInNewContext(read('sw.js').split('self.addEventListener')[0] + 'ASSETS');
-for (const asset of assets) assert(fs.existsSync(path.join(root, asset)), asset);
+for (const asset of assets) assert(fs.existsSync(path.join(root, asset.split("?")[0])), asset);
 for (const art of KB.gallery) assert(assets.includes(artPath(art)));
 console.log('图库、名称匹配、搜索、预览切换和离线资源检查通过');

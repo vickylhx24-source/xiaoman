@@ -66,20 +66,39 @@
 
   // ---------- 初始化 ----------
   async function init() {
+    function reloadPreview(img) {
+      const url=new URL(img.src);
+      url.searchParams.set('retry',Date.now());
+      img.src=url.href;
+    }
     document.addEventListener('error', e=>{
       const img = e.target;
       if (!img.matches?.('img.item-sprite')) return;
       img.parentElement.classList.add('unavailable');
       if (!img.dataset.retried && navigator.onLine) {
         img.dataset.retried = '1';
-        setTimeout(()=>{ if (img.isConnected) img.src = img.src; },2000);
+        setTimeout(()=>{ if (img.isConnected) reloadPreview(img); },2000);
       }
     },true);
     document.addEventListener('load', e=>{
-      if (e.target.matches?.('img.item-sprite')) e.target.parentElement.classList.remove('unavailable');
+      const img=e.target;
+      if (!img.matches?.('img.item-sprite')) return;
+      const frame=img.parentElement;
+      if (!frame) return;
+      frame.classList.remove('unavailable');
+      // 内置浏览器使用独立画布显示单格，避免依赖超大图片的定位及裁剪。
+      if (navigator.serviceWorker?.controller || img.loading==='lazy') return;
+      const tile=document.createElement('canvas');
+      tile.width=tile.height=144;
+      const ctx=tile.getContext('2d');
+      if(!ctx) return;
+      const w=img.naturalWidth/5,h=img.naturalHeight/5;
+      ctx.drawImage(img,-parseFloat(img.style.left)*w/100,-parseFloat(img.style.top)*h/100,w,h,0,0,144,144);
+      tile.setAttribute('role','img');tile.setAttribute('aria-label',img.alt);
+      img.replaceWith(tile);
     },true);
     window.addEventListener('online',()=>{
-      document.querySelectorAll('.unavailable img.item-sprite').forEach(img=>{img.src=img.src;});
+      document.querySelectorAll('.unavailable img.item-sprite').forEach(reloadPreview);
     });
     await DB.open();
     state.settings.personal = await DB.getSetting('personal') || { aliases:[], categories:[], locations:[] };
@@ -992,7 +1011,7 @@
     ({ label, group: '分类图', id: 'cat-' + label }))];
   const artById = new Map(illustrations.map(art => [art.id, art]));
 
-  function itemThumbnail(name, category, id) {
+  function itemThumbnail(name, category, id, lazy=false) {
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
@@ -1006,7 +1025,7 @@
     };
     const x = (art.index % 5) * 25;
     const y = (offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
-    return '<span class="category-art thumb"><span class="sprite-window" data-label="'+escapeHtml(art.label)+'"><img class="item-sprite" alt="'+escapeHtml(art.label)+'" src="./assets/'+file+'" style="left:-'+(4*x)+'%;top:-'+(4*y)+'%"></span></span>';
+    return '<span class="category-art thumb"><span class="sprite-window" data-label="'+escapeHtml(art.label)+'"><img class="item-sprite" loading="'+(lazy?'lazy':'eager')+'" alt="'+escapeHtml(art.label)+'" src="./assets/'+file+'" style="left:-'+(4*x)+'%;top:-'+(4*y)+'%"></span></span>';
   }
 
   function pictureKey(kind, name) {
@@ -1046,7 +1065,7 @@
         group = art.group;
         html += '<strong>' + group + '</strong>';
       }
-      html += `<button type="button" data-art="${art.id}" aria-pressed="${$('item-form').dataset.art === art.id}">${itemThumbnail('', '', art.id)}${art.label}</button>`;
+      html += `<button type="button" data-art="${art.id}" aria-pressed="${$('item-form').dataset.art === art.id}">${itemThumbnail('', '', art.id,true)}${art.label}</button>`;
     }
     $('art-grid').innerHTML = html || '<strong>没找到插画，试试其他名称</strong>';
     $('art-grid').scrollTop = 0;
@@ -2421,10 +2440,30 @@
     a.download='小满记录-'+todayStr()+'.xml';
     a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
-  function checkGallery() {
+  async function checkGallery() {
     const button=$('gallery-check'),result=$('gallery-result');
     if(!navigator.serviceWorker?.controller || !window.MessageChannel) {
-      result.textContent='离线缓存尚未就绪，请联网刷新后重试。';return;
+      button.disabled=true;
+      const files=new Set(['app/basket.webp','app/categories.webp','recipes/dishes.webp']);
+      for(const art of KB.gallery) files.add(art.recipeSheet?'recipes/dish-'+art.recipeSheet+'.webp':'items/'+art.sheet+'.'+(art.ext||'webp'));
+      for(let i=1;i<=7;i++) files.add('recipes/dish-'+i+'.webp');
+      let count=0,failed=0;
+      try {
+        for(const path of files) {
+          result.textContent='在线检查 '+(++count)+' / '+files.size;
+          const ok=await new Promise(resolve=>{
+            const img=new Image();
+            const timeout=setTimeout(()=>resolve(false),7000);
+            img.onload=()=>{clearTimeout(timeout);resolve(img.naturalWidth>0);};
+            img.onerror=()=>{clearTimeout(timeout);resolve(false);};
+            img.src='./assets/'+path;
+          });
+          if(!ok) failed++;
+        }
+        document.querySelectorAll('.unavailable img').forEach(img=>{img.src=img.src.split('?')[0]+'?retry='+Date.now();});
+        result.textContent='在线可显示 '+(count-failed)+' / '+count+' 张图集。当前未启用离线缓存。';
+      } finally {button.disabled=false;}
+      return;
     }
     const channel=new MessageChannel();
     let timer;

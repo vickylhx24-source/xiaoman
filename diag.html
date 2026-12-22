@@ -34,7 +34,7 @@
 </div>
 
 <div class="card">
-  <h2>② 关键图片直测（绕过 Service Worker）</h2>
+  <h2>② 关键图片直测（刷新请求）</h2>
   <div id="key"></div>
   <div class="sum" id="keysum"></div>
 </div>
@@ -80,20 +80,25 @@ async function showEnv() {
       if (reg && reg.active) sw = reg.active.scriptURL + ' (state: ' + reg.active.state + ')';
       else sw = '无激活的 SW';
     } catch (e) { sw = '读取失败: ' + e.message; }
-  } else sw = '浏览器不支持 SW';
+  } else sw = '当前浏览器未开放离线服务';
   if (window.caches) {
     try {
       const keys = await caches.keys();
       cachesInfo = keys.length ? keys.join(', ') : '空';
     } catch (e) { cachesInfo = '读取失败'; }
   }
-  const c = document.createElement('canvas');
-  const webp = c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+  const webp = await new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>resolve(img.naturalWidth>0);
+    img.onerror=()=>resolve(false);
+    img.src='./assets/app/basket.webp';
+    setTimeout(()=>resolve(false),8000);
+  });
   box.innerHTML =
-    kv('当前网址', location.href) +
-    kv('WebP 支持', webp ? '✅ 支持' : '❌ 不支持（旧浏览器）', webp ? 'ok' : 'bad') +
+    kv('当前网址', location.origin+location.pathname) +
+    kv('WebP 图片显示', webp ? '✅ 支持' : '未加载，请对照下方直测结果', webp ? 'ok' : 'bad') +
     kv('Service Worker', sw) +
-    kv('缓存空间', cachesInfo) +
+    kv('离线缓存', cachesInfo) +
     kv('页面标题', document.title);
 }
 
@@ -138,11 +143,11 @@ function testImg(path, container) {
 document.getElementById('fix').onclick = async () => {
   if ('serviceWorker' in navigator) {
     const regs = await navigator.serviceWorker.getRegistrations().catch(()=>[]);
-    for (const r of regs) await r.unregister().catch(()=>{});
+    for (const r of regs.filter(reg=>reg.scope===new URL('./',location.href).href)) await r.unregister().catch(()=>{});
   }
   if (window.caches) {
     const keys = await caches.keys().catch(()=>[]);
-    for (const k of keys) await caches.delete(k).catch(()=>{});
+    for (const k of keys.filter(key=>key.startsWith('item-keeper-v'))) await caches.delete(k).catch(()=>{});
   }
   location.href = './index.html?fresh=' + Date.now();
 };

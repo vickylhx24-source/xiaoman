@@ -530,3 +530,5 @@ body:has(.sheet.show) { overflow:hidden; }
 #items-list .expanded [data-act=del]{color:#be4734}
 #items-list .expanded [data-act=more]{background:var(--primary);color:white}
 #item-history p{margin:5px 0}
+
+.sprite-window canvas{display:block;width:100%;height:100%}

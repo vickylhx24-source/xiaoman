@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小满 · 图片加载诊断</title>
+<style>
+  body{margin:0;padding:16px;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f7f5;color:#1e332a}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:#5c7568;font-size:12px;margin-bottom:14px}
+  .card{background:#fff;border:1px solid #dfe8e2;border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .card h2{font-size:14px;margin:0 0 8px;color:#245d49}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px dashed #e8efea;font-size:12px}
+  .kv:last-child{border-bottom:0}
+  .kv b{font-weight:600;text-align:right;word-break:break-all;max-width:62%}
+  .ok{color:#1a8a4a}.bad{color:#d33}
+  button{background:#245d49;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;width:100%}
+  button.alt{background:#e8f2ec;color:#245d49;margin-top:8px}
+  img{width:40px;height:40px;object-fit:cover;border-radius:6px;background:#eee;flex-shrink:0}
+  .row{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #f0f4f1;font-size:12px}
+  .row:last-child{border-bottom:0}
+  .row span{word-break:break-all;flex:1}
+  .sum{font-size:12px;color:#5c7568;margin-top:8px}
+  a{color:#245d49}
+</style>
+</head>
+<body>
+<h1>小满 · 图片加载诊断</h1>
+<div class="sub">把本页结果截图发给助手，即可定位手机图片不显示的原因</div>
+
+<div class="card">
+  <h2>① 运行环境</h2>
+  <div id="env"></div>
+</div>
+
+<div class="card">
+  <h2>② 关键图片直测（绕过 Service Worker）</h2>
+  <div id="key"></div>
+  <div class="sum" id="keysum"></div>
+</div>
+
+<div class="card">
+  <h2>③ 全部图集检测</h2>
+  <div id="all"></div>
+  <div class="sum" id="allsum">检测中…</div>
+</div>
+
+<div class="card">
+  <h2>④ 一键修复（清缓存并强制更新）</h2>
+  <button id="fix">清除旧缓存 / 注销旧 Service Worker → 重新加载</button>
+  <button class="alt" id="gohome">直接打开小满首页</button>
+</div>
+
+<script>
+const IMAGES = [
+  'assets/app/basket.webp','assets/app/categories.webp',
+  'assets/items/yellow-carrot.webp','assets/items/daily.webp','assets/items/wardrobe.webp',
+  'assets/items/veg.webp','assets/items/fruit.webp','assets/items/protein.webp','assets/items/pantry.webp',
+  'assets/items/care.webp','assets/items/home.webp','assets/items/tools.webp',
+  'assets/items/camera.webp','assets/items/essentials.webp','assets/items/greens.webp','assets/items/plants.webp',
+  'assets/items/orchard.webp','assets/items/grains.webp','assets/items/market.webp','assets/items/kitchen.webp',
+  'assets/items/clean.webp','assets/items/personal.webp','assets/items/staples.webp','assets/items/house.webp',
+  'assets/items/special.webp','assets/items/tea.webp','assets/items/pocket-tissue.svg',
+  'assets/recipes/dishes.webp','assets/recipes/dish-1.webp','assets/recipes/dish-2.webp',
+  'assets/recipes/dish-3.webp','assets/recipes/dish-4.webp','assets/recipes/dish-5.webp',
+  'assets/recipes/dish-6.webp','assets/recipes/dish-7.webp',
+  'assets/app/icon-192.png','assets/app/icon-512.png'
+];
+
+function kv(k, v, cls) {
+  return '<div class="kv"><span>'+k+'</span><b class="'+(cls||'')+'">'+v+'</b></div>';
+}
+
+async function showEnv() {
+  const box = document.getElementById('env');
+  let sw = '未注册', cachesInfo = '无';
+  if ('serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && reg.active) sw = reg.active.scriptURL + ' (state: ' + reg.active.state + ')';
+      else sw = '无激活的 SW';
+    } catch (e) { sw = '读取失败: ' + e.message; }
+  } else sw = '浏览器不支持 SW';
+  if (window.caches) {
+    try {
+      const keys = await caches.keys();
+      cachesInfo = keys.length ? keys.join(', ') : '空';
+    } catch (e) { cachesInfo = '读取失败'; }
+  }
+  const c = document.createElement('canvas');
+  const webp = c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+  box.innerHTML =
+    kv('当前网址', location.href) +
+    kv('WebP 支持', webp ? '✅ 支持' : '❌ 不支持（旧浏览器）', webp ? 'ok' : 'bad') +
+    kv('Service Worker', sw) +
+    kv('缓存空间', cachesInfo) +
+    kv('页面标题', document.title);
+}
+
+function testImg(path, container) {
+  return new Promise(resolve => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const img = document.createElement('img');
+    img.alt = '';
+    const label = document.createElement('span');
+    label.textContent = path;
+    row.appendChild(img);
+    row.appendChild(label);
+    container.appendChild(row);
+    // 加 query 参数绕过 HTTP 缓存；但走 SW 时仍由 SW 决定
+    img.onload = () => {
+      const info = img.naturalWidth + '×' + img.naturalHeight;
+      label.innerHTML = path + ' <b class="ok">✅ ' + info + '</b>';
+      resolve({ path, ok: true, info });
+    };
+    img.onerror = () => {
+      label.innerHTML = path + ' <b class="bad">❌ 加载失败</b>';
+      resolve({ path, ok: false });
+    };
+    img.src = path + '?diag=' + Date.now();
+  });
+}
+
+(async () => {
+  await showEnv();
+  const keyList = ['assets/app/basket.webp','assets/app/categories.webp','assets/items/greens.webp','assets/recipes/dishes.webp'];
+  const keyBox = document.getElementById('key');
+  const keyRes = await Promise.all(keyList.map(p => testImg(p, keyBox)));
+  document.getElementById('keysum').textContent = '成功 ' + keyRes.filter(r=>r.ok).length + ' / ' + keyRes.length;
+  const allBox = document.getElementById('all');
+  const allRes = [];
+  for (const p of IMAGES) allRes.push(await testImg(p, allBox));
+  const ok = allRes.filter(r=>r.ok).length;
+  document.getElementById('allsum').innerHTML = '成功 <b class="'+(ok===IMAGES.length?'ok':'bad')+'">'+ok+' / '+IMAGES.length+'</b>' + (ok===IMAGES.length ? ' ✅ 全部正常' : ' ❌ 有失败项');
+})();
+
+document.getElementById('fix').onclick = async () => {
+  if ('serviceWorker' in navigator) {
+    const regs = await navigator.serviceWorker.getRegistrations().catch(()=>[]);
+    for (const r of regs) await r.unregister().catch(()=>{});
+  }
+  if (window.caches) {
+    const keys = await caches.keys().catch(()=>[]);
+    for (const k of keys) await caches.delete(k).catch(()=>{});
+  }
+  location.href = './index.html?fresh=' + Date.now();
+};
+document.getElementById('gohome').onclick = () => { location.href = './index.html'; };
+</script>
+</body>
+</html>

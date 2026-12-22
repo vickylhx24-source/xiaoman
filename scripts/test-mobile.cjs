@@ -24,7 +24,13 @@ async function test(){
  await p.waitForSelector('#home-plan button');
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));
- await nav('home');await p.waitForTimeout(2500);await snap('home');
+ await nav('items');await p.locator('#items-list [data-act=buy]').first().click();
+ await p.waitForFunction(async()=> (await DB.getAllShopping()).length>0);
+ await nav('home');await p.waitForSelector('#home-shopping');
+ assert(await p.evaluate(()=>document.querySelector('#home-shopping').offsetTop < document.querySelector('#home-alerts').offsetTop));
+ assert.equal(await p.locator('#home-plan img,#home-plan .category-art').count(),0);
+ await p.click('#pick-another');
+ await p.waitForTimeout(2500);await snap('home');
  for (const width of [320,390,430,1100]){
  await p.setViewportSize({width,height:844});
  for (const v of ['items','recipes','nutrition','reminders','me','home']){
@@ -88,7 +94,17 @@ async function test(){
  await nav('items');await p.fill('#search-q','找不到');
  await nav('home');await p.click('.alert-counts [data-jump="expiring"]');
  assert.equal(await p.locator('#items-list .card').count(),3);
- await nav('home');await p.click('#quick-add');await p.fill('#item-name','车厘子');
+ await nav('home');await p.click('#quick-add');
+ await p.fill('#item-name','茶叶');
+ await p.waitForFunction(()=>document.querySelector('#art-preview img')?.naturalWidth>0);
+ await p.click('#art-picker summary');await p.fill('#art-search','早餐与面点');
+ await p.waitForTimeout(1900);await snap('breakfast');
+ await p.click('#art-picker summary');
+ for(const name of ['馒头','包子','水饺']){
+   await p.fill('#item-name',name);
+   assert.match(await p.innerHTML('#art-preview'),/dish-5/);
+ }
+ await p.fill('#item-name','车厘子');
  assert.equal(await p.inputValue('#item-cat'),'水果');
  assert.equal(await p.inputValue('#item-loc'),'冰箱-冷藏室');
  await p.waitForTimeout(2100);await snap('add-item');

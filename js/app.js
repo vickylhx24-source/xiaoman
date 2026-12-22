@@ -359,7 +359,7 @@
     if (!form.dataset.locationLocked) {
       const previous = state.items.filter(it=>it.name===name && it.category===cat.id && it.location)
         .sort((a,b)=>b.updatedAt-a.updatedAt)[0];
-      const loc = /被子|床单|枕头/.test(name) ? '卧室-二号衣柜' :
+      const loc = KB.itemIllustration(name)?.label === '茶叶' ? '厨房-储物柜' : /被子|床单|枕头/.test(name) ? '卧室-二号衣柜' :
         /洗洁精|抹布|百洁布/.test(name) ? '厨房-杂物架' :
         /抽纸|卫生纸|纸巾|手帕纸|电池/.test(name) ? '客厅-储物架' : '';
       setLocation(previous?.location || (!form.dataset.categoryLocked && loc) || cat.loc);
@@ -899,6 +899,7 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
+    if (art?.recipeSheet) return dishArt({}, 'thumb', {sheet:art.recipeSheet,index:art.index,label:art.label});
     if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'png')+'" alt="'+escapeHtml(art.label)+'">';
     if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
@@ -2566,7 +2567,7 @@
     const picks = ranked.slice(planOffset,planOffset+2);
     const panel = $('home-plan');
     panel.innerHTML = '<div class="card-block"><h2>今天吃什么 <button class="link-btn" id="pick-another">换一批 ↻</button></h2>' +
-      (picks.map(({r,reason},i) => '<button class="xm-pick" data-pick="'+i+'">'+dishArt(r,'thumb')+'<span><b>'+escapeHtml(r.name)+
+      (picks.map(({r,reason},i) => '<button class="xm-pick" data-pick="'+i+'"><span><b>'+escapeHtml(r.name)+
         '</b><small>'+escapeHtml(reason || '来自你的收藏')+'</small></span></button>').join('') || '<p>收藏菜谱后，这里会推荐下一餐。</p>') +
       '</div>';
     panel.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => openRecipe(picks[b.dataset.pick].r.id));

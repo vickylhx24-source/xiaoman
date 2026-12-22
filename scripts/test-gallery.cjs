@@ -16,13 +16,15 @@ const context = vm.createContext({ window: {}, document });
 vm.runInContext(read('js/knowledge.js'), context);
 vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
+const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.png' : './assets/items/' + art.sheet + '.' + (art.ext || 'png');
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 252);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 264);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
-  assert(ui.itemThumbnail('', '', art.id).includes('./assets/items/' + art.sheet + '.' + (art.ext || 'png')));
+  assert(ui.itemThumbnail('', '', art.id).includes(artPath(art)));
 }
 for (const [name, label] of Object.entries({
+  绿茶:'茶叶',普洱茶:'茶叶',茶叶蛋:'茶叶蛋',白馒头:'馒头',肉包子:'包子',速冻水饺:'水饺',饺子:'水饺',云吞:'馄饨',
   便携的小包纸巾:'小包纸巾',手帕纸:'小包纸巾',迷你面巾纸:'小包纸巾',便携湿纸巾:'湿巾',抽纸:'抽纸',卷纸:'卫生纸',
   洋芋:'土豆', 马铃薯:'土豆', 西红柿:'番茄', 番茄酱:'番茄酱', 苹果手机:'手机',
   '儿童牙刷':'牙刷', 'T 恤':'衣服', '纯牛奶':'牛奶', '洗衣液':'洗衣液'
@@ -35,7 +37,7 @@ ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 252);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 264);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();
@@ -55,5 +57,5 @@ assert.deepEqual(fs.readdirSync(root).filter(name=>/\.(png|svg|webp|jpe?g)$/i.te
 for(const icon of JSON.parse(read('manifest.webmanifest')).icons) assert(fs.existsSync(path.join(root,icon.src)),icon.src);
 const assets = vm.runInNewContext(read('sw.js').split('self.addEventListener')[0] + 'ASSETS');
 for (const asset of assets) assert(fs.existsSync(path.join(root, asset)), asset);
-for (const art of KB.gallery) assert(assets.includes('./assets/items/' + art.sheet + '.' + (art.ext || 'png')));
+for (const art of KB.gallery) assert(assets.includes(artPath(art)));
 console.log('图库、名称匹配、搜索、预览切换和离线资源检查通过');

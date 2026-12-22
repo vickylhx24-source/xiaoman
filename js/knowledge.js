@@ -98,6 +98,20 @@ window.KB = (function () {
     {sheet:'yellow-carrot',single:true,group:'蔬菜',label:'黄萝卜',pattern:/黄萝卜|黄胡萝卜|黄色胡萝卜/,id:'yellow-carrot'});
   gallery.splice(gallery.findIndex(a=>a.label==='抽纸'),0,
     {sheet:'pocket-tissue',ext:'svg',single:true,group:'洗护清洁',label:'小包纸巾',pattern:/手帕纸|手帕巾|袖珍纸巾|小包纸巾|便携纸巾|迷你纸巾|口袋纸巾|随身纸巾|小纸巾|(?:小包|小袋|便携|迷你|随身|口袋|旅行|袖珍)(?:装|的|型|式|款|小包)*(?:面巾纸|纸巾|抽纸|餐巾纸)|纸巾小包/,id:'pocket-tissue'});
+  // 复用早餐图集的格子，保持已有手选插画 ID 不变。
+  const breakfast = [
+    [5,'包子',/包子|小笼包|肉包|菜包|豆沙包|奶黄包|叉烧包|灌汤包|鲜肉包|素包/],
+    [6,'生煎包',/生煎包|水煎包/],[7,'馒头',/馒头|馍馍/],[8,'花卷',/花卷/],
+    [9,'烧麦',/烧麦|烧卖/],[10,'煎饺',/煎饺|锅贴/],[11,'水饺',/水饺|饺子|蒸饺|速冻饺|虾饺/],
+    [12,'馄饨',/馄饨|云吞|抄手/],[15,'葱油饼',/葱油饼/],[17,'油条',/油条/],
+    [18,'豆浆',/豆浆/,'饮料'],[19,'茶叶蛋',/茶叶蛋/,'蛋奶']
+  ];
+  for (const [index,label,pattern,category='粮油'] of breakfast) {
+    gallery.push({id:'breakfast-'+index,recipeSheet:5,index,label,pattern,category,group:'早餐与面点'});
+  }
+  Object.assign(gallery.find(a=>a.label==='茶叶'),{
+    sheet:'tea',single:true,category:'饮料',pattern:/茶叶|绿茶|红茶|乌龙茶|铁观音|普洱|龙井|白茶|茉莉花茶|碧螺春|大红袍|毛峰|黑茶/
+  });
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
@@ -115,13 +129,14 @@ window.KB = (function () {
   function classifyByName(name) {
     const n = (name || '').toLowerCase().replace(/\s+/g,'');
     if (!n) return '其他';
-    if (/速冻|冷冻|冰淇淋|雪糕|冰棍|水饺|汤圆/.test(n)) return '冷冻食品';
+    if (/速冻|冷冻|冰淇淋|雪糕|冰棍|水饺|饺子|汤圆/.test(n)) return '冷冻食品';
     if (/奶粉|尿不湿|纸尿裤|奶瓶/.test(n)) return '母婴';
     if (/果汁|汽水|气泡水|奶茶|饮料|酸奶饮品/.test(n)) return '饮料';
     if (/鸭蛋|鹌鹑蛋|鸡蛋|牛奶|酸奶|羊奶|奶酪/.test(n)) return '蛋奶';
     if (/竹笋|冬笋|春笋|芦笋|西葫芦|芹菜|油麦菜|豆芽|豌豆/.test(n)) return '蔬菜肉类';
     if (/榴莲|山竹|杨梅|龙眼|桂圆|百香果|石榴|枇杷|杨桃/.test(n)) return '水果';
     const art = itemIllustration(n);
+    if (art?.category) return art.category;
     if (art) {
       const i = art.index;
       switch (art.sheet) {

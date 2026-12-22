@@ -15,6 +15,7 @@ for (const [key, data] of Object.entries(DB)) {
   assert(data.k[1] >= data.k[0] && data.k[0] >= 0, key);
 }
 const gallery = KB.gallery.filter(a => ['veg','fruit','protein','pantry'].includes(a.sheet));
+gallery.push({pattern:/茶叶|绿茶|红茶|馒头|包子|水饺/});
 let names = 0;
 for (const item of gallery) {
   for (const name of item.pattern.source.split('|')) {

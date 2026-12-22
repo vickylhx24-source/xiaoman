@@ -688,12 +688,13 @@
     })().catch(()=>toast('批量保存失败，未写入任何物品'));
   }
   function makeItem(o) {
+    const now=Date.now();
     return Object.assign({
       id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
       name: '', category: '其他', location: '', quantity: 1, unit: '个',
       lowThreshold: '', openDate: '', expiryDate: '', shelfAfterOpen: '',
       barcode: '', price: '', photo: '', note: '', member: state.settings.member,
-      createdAt: Date.now(), updatedAt: Date.now()
+      createdAt: now, updatedAt: now
     }, o);
   }
 

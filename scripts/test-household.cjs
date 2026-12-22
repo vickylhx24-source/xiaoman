@@ -15,7 +15,7 @@ async function run() {
   const el = id => w.document.getElementById(id);
   for (const file of ['knowledge','db','recipes','nutrition','app']) {
     w.eval(read('js/'+file+'.js').replace(/  \/\/ ---------- 启动 ----------[\s\S]*$/, `
-    window.ui = {cycleHints, saveBackupAs, dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
+    window.ui = {recipeGroup,cycleHints, saveBackupAs, dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
       prepareMeal, saveMeal, weekData, openNutriSheet, onNutriSubmit, loadNutrition, changeBatch, stockPurchase,
       renderItems, renderNutrition, openRecipeEdit, removeRecords, openRecipeLink, importRecipe, onRecipeEditSubmit};
     })();`));
@@ -97,7 +97,18 @@ async function run() {
   assert.equal(w.KB.categoryById('家电').loc,'客厅');
   a.state.nutrition.push({date:a.addDays(today,-7),foods:['苹果']});
   assert(!a.weekData().counts.has('苹果'));
-  a.state.items = [{name:'牙刷',quantity:1}];
+  for (const [name,category] of [['黄萝卜','蔬菜肉类'],['车厘子','水果'],['牛奶','蛋奶']]) {
+    const food = {name,category,quantity:0.5,finishDate:today};
+    assert(!a.statusOf(food).stockLow);
+    assert(!a.statusOf({...food,quantity:0}).stockLow);
+    assert(a.statusOf({...food,expiryDate:today}).expiring);
+    assert(a.statusOf({...food,restock:'on',lowThreshold:1}).stockLow);
+  }
+  assert(a.statusOf({category:'日用品',quantity:0}).stockLow);
+  assert(!a.statusOf({category:'日用品',quantity:0,restock:'off'}).stockLow);
+  assert(!a.statusOf({category:'日用品',quantity:0.5,finishDate:today}).stockLow);
+  for(const name of ['双皮奶','芒果慕斯','草莓蛋糕','提拉米苏']) assert.equal(a.recipeGroup({name,ingredients:['牛奶','鸡蛋','面粉']}),'🍰 甜品');
+  a.state.items = [{name:'牙刷',quantity:1,category:'日用品'}];
   a.state.events = [-26,-16,-6].map(n => ({type:'consume',date:a.addDays(today,n),itemName:'牙刷'}));
   assert.equal(a.cycleHints(),'');
   a.state.events[0].finished = a.state.events[1].finished = true;

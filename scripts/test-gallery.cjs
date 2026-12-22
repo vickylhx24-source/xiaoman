@@ -17,12 +17,13 @@ vm.runInContext(read('js/knowledge.js'), context);
 vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 251);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 252);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
-  assert(ui.itemThumbnail('', '', art.id).includes(art.sheet + '.png'));
+  assert(ui.itemThumbnail('', '', art.id).includes(art.sheet + '.' + (art.ext || 'png')));
 }
 for (const [name, label] of Object.entries({
+  便携的小包纸巾:'小包纸巾',手帕纸:'小包纸巾',迷你面巾纸:'小包纸巾',便携湿纸巾:'湿巾',抽纸:'抽纸',卷纸:'卫生纸',
   洋芋:'土豆', 马铃薯:'土豆', 西红柿:'番茄', 番茄酱:'番茄酱', 苹果手机:'手机',
   '儿童牙刷':'牙刷', 'T 恤':'衣服', '纯牛奶':'牛奶', '洗衣液':'洗衣液'
 })) assert.equal(KB.itemIllustration(name)?.label, label, name);
@@ -34,7 +35,7 @@ ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 251);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 252);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();
@@ -52,5 +53,5 @@ ui.previewArt();
 assert.equal(field('item-photo-preview').src, 'photo');
 const assets = vm.runInNewContext(read('sw.js').split('self.addEventListener')[0] + 'ASSETS');
 for (const asset of assets) assert(fs.existsSync(path.join(root, asset)), asset);
-for (const art of KB.gallery) assert(assets.includes('./' + art.sheet + '.png'));
+for (const art of KB.gallery) assert(assets.includes('./' + art.sheet + '.' + (art.ext || 'png')));
 console.log('图库、名称匹配、搜索、预览切换和离线资源检查通过');

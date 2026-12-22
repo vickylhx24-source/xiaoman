@@ -64,7 +64,7 @@ window.KB = (function () {
     daily: [
       /牙刷/, /牙膏/, /牙线/, /漱口水|漱口液/, /剃须刀|刮胡刀|剃毛刀/,
       /洗发水|洗发露|洗发液|洗头膏|洗发膏|洗头水|护发素/, /沐浴|浴液|洗手液/, /肥皂|香皂|洗衣皂|手工皂/, /梳子|发梳|木梳|气垫梳/, /毛巾|浴巾|方巾/,
-      /抽纸|面巾纸|餐巾纸|手帕纸/, /卷纸|卷筒纸|卫生纸|厕纸|卷筒卫生纸/, /湿巾|湿纸巾|湿卫生纸|湿厕纸|湿手帕/, /卫生巾|护垫|姨妈巾|安睡裤/, /棉签|棉棒/,
+      /抽纸|面巾纸|餐巾纸|纸巾/, /卷纸|卷筒纸|卫生纸|厕纸|卷筒卫生纸/, /湿巾|湿纸巾|湿卫生纸|湿厕纸|湿手帕/, /卫生巾|护垫|姨妈巾|安睡裤/, /棉签|棉棒/,
       /洗衣液|洗衣粉|洗衣凝珠|柔顺剂|衣物清洁剂/, /洗洁精|洗碗液|洗涤灵|餐具洗涤剂/, /百洁布|洗碗海绵|海绵擦|洗碗棉/, /橡胶手套|乳胶手套|清洁手套|家务手套|洗碗手套|一次性手套/, /垃圾袋/,
       /扫把|扫帚|笤帚/, /拖把|拖布/, /马桶刷|厕所刷/, /抹布|擦桌布|清洁布|洗碗布/, /电池/
     ],
@@ -96,6 +96,8 @@ window.KB = (function () {
     }));
   gallery.splice(gallery.findIndex(a=>a.label==='白萝卜'),0,
     {sheet:'yellow-carrot',single:true,group:'蔬菜',label:'黄萝卜',pattern:/黄萝卜|黄胡萝卜|黄色胡萝卜/,id:'yellow-carrot'});
+  gallery.splice(gallery.findIndex(a=>a.label==='抽纸'),0,
+    {sheet:'pocket-tissue',ext:'svg',single:true,group:'洗护清洁',label:'小包纸巾',pattern:/手帕纸|手帕巾|袖珍纸巾|小包纸巾|便携纸巾|迷你纸巾|口袋纸巾|随身纸巾|小纸巾|(?:小包|小袋|便携|迷你|随身|口袋|旅行|袖珍)(?:装|的|型|式|款|小包)*(?:面巾纸|纸巾|抽纸|餐巾纸)|纸巾小包/,id:'pocket-tissue'});
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
     if (!text) return null;
@@ -131,7 +133,7 @@ window.KB = (function () {
         case 'wardrobe': return [18,19,22,24].includes(i) ? '日用品' : '衣物床品';
         case 'home': return i<20 ? '厨具' : '日用品';
         case 'tools': return '数码文具';
-        case 'daily': return '日用品';
+        case 'pocket-tissue': case 'daily': return '日用品';
       }
     }
     if (/护肤|化妆|爽肤水|乳液/.test(n)) return '美妆';

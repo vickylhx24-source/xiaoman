@@ -363,7 +363,7 @@
         .sort((a,b)=>b.updatedAt-a.updatedAt)[0];
       const loc = /被子|床单|枕头/.test(name) ? '卧室-二号衣柜' :
         /洗洁精|抹布|百洁布/.test(name) ? '厨房-杂物架' :
-        /抽纸|卫生纸|电池/.test(name) ? '客厅-储物架' : '';
+        /抽纸|卫生纸|纸巾|手帕纸|电池/.test(name) ? '客厅-储物架' : '';
       setLocation(previous?.location || (!form.dataset.categoryLocked && loc) || cat.loc);
     }
     $('item-suggestion').textContent = cat.shelf ? '未填到期日和开封日期时，按分类估算 '+cat.shelf+' 天，可在下方修改。' : '';
@@ -864,7 +864,7 @@
     '🥐 烘焙': ['吐司','面包','贝果','可颂','欧包','佛卡夏'],
     '🥣 酱料蘸料': ['蘸料','蘸水','拌饭酱','辣椒酱','蒜蓉酱'],
     '🍲 汤羹': ['汤', '羹', '煲', '炖'],
-    '🍰 甜品': ['蛋糕', '布丁', '糖水', '冰淇淋', '饼干', '甜品', '甜点', '甜汤', '甜羹', '蛋挞', '双皮奶', '提拉米苏', '慕斯', '奶冻', '雪媚娘', '千层酥', '西米露', '杨枝甘露', '冰粉', '桃胶', '银耳羹', '红豆沙', '麻薯', '曲奇', '布朗尼', '舒芙蕾', '芋圆', '雪花酥'],
+    '🍰 甜品': ['蛋糕', '布丁', '糖水', '冰淇淋', '饼干', '甜品', '甜点', '红豆汤', '绿豆汤', '汤圆', '巧克力慕斯', '甜汤', '甜羹', '蛋挞', '双皮奶', '提拉米苏', '慕斯', '奶冻', '雪媚娘', '千层酥', '西米露', '杨枝甘露', '冰粉', '桃胶', '银耳羹', '红豆沙', '麻薯', '曲奇', '布朗尼', '舒芙蕾', '芋圆', '雪花酥'],
     '🍚 主食': ['饭', '面', '粉', '饼', '馒头', '包子', '饺子', '面包', '意面', '吐司', '粥', '米'],
     '🥚 蛋奶': ['鸡蛋', '蛋', '牛奶', '奶酪', '芝士', '奶油', '酸奶'],
     '🐟 水产': ['鱼', '虾', '蟹', '贝', '鱿鱼', '带鱼', '三文鱼', '鳕鱼', '海带', '紫菜', '虾皮'],
@@ -897,7 +897,7 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
-    if (art?.single) return '<img class="thumb" src="./yellow-carrot.png" alt="黄萝卜">';
+    if (art?.single) return '<img class="thumb" src="./'+art.sheet+'.'+(art.ext||'png')+'" alt="'+escapeHtml(art.label)+'">';
     if (!art?.sheet) return categoryArt(art?.label || category, 'thumb');
     const row = Math.floor(art.index / 5);
     const offset = {
@@ -963,6 +963,8 @@
     return group.replace(/^\S+\s+/, '');
   }
   function recipeArt(group, cls) {
+    const symbol = {'🥗 凉菜沙拉':'🥗','🥐 烘焙':'🥐','🥣 酱料蘸料':'🥣'}[group];
+    if (typeof symbol === 'string') return '<span class="category-art '+cls+'" aria-hidden="true">'+symbol+'</span>';
     const label = groupLabel(group);
     return categoryArt(label === '其他' ? '菜肴' : label, cls);
   }
@@ -1021,6 +1023,9 @@
     const manual = dishes.find(d => d.label === (recipe.cover || (!recipe.ignoreMemory && remembered('dish', recipe.name))));
     if (manual) return manual;
     const name = (recipe.name || '').replace(/\s+/g, '');
+    if (RECIPE_GROUPS['🍰 甜品'].some(k=>name.includes(k))) {
+      return exactDishes.find(d=>name.includes(d.label)) || (/双皮奶|奶冻/.test(name) ? dishes.find(d=>d.label==='布丁') : null);
+    }
     const texts = [name, recipe.shareTitle, [name, ...recipeIngredientNames(recipe)].join(' ')];
     for (const text of texts) {
       if (!text) continue;
@@ -1100,30 +1105,30 @@
       : '<p class="empty">冰箱里还凑不齐一道菜，去买点料吧～</p>';
 
     // 我的收藏段 = 全部菜谱（可搜索 / 分类切换 / 增删改）
-    // 1) 动态分类条：按食材归类，统计每类数量
-    const counts = {};
-    state.recipes.forEach(r => { const g = recipeGroup(r); counts[g] = (counts[g] || 0) + 1; });
-    const groups = [...new Set(['🍰 甜品', ...Object.keys(counts).sort(), ...Object.keys(RECIPE_GROUPS)])];
-    const cats = ['全部', ...groups];
-    if (!cats.includes(recMineCat)) recMineCat = '全部';
-    const segBar = $('rec-mine-cat');
-    if (segBar) {
-      segBar.innerHTML = cats.map(c =>
-        `<button class="seg-btn${c === recMineCat ? ' active' : ''}" data-cat="${escapeHtml(c)}">${c === '全部' ? c : recipeArt(c, 'group-icon') + escapeHtml(groupLabel(c))}<span class="seg-count">${c === '全部' ? state.recipes.length : counts[c] || 0}</span></button>`
-      ).join('');
-    }
-    // 2) 搜索 + 分类筛选
+    // 先统计搜索、状态和频次筛选后的各类数量
     const q = (state.recFilter || '').trim().toLowerCase();
     const frequency = $('cook-filter').value;
     let list = state.recipes.filter(r => {
       const n = cookCount(r);
       if ((frequency==='never' && n) || (frequency==='done' && !n) || (frequency==='often' && n<3)) return false;
       if ($('stage-filter').value && recipeStage(r)!==$('stage-filter').value) return false;
-      if (recMineCat !== '全部' && recipeGroup(r) !== recMineCat) return false;
       if (!q) return true;
       if ([r.name, r.shareTitle, ...(r.tags || [])].join(' ').toLowerCase().includes(q)) return true;
       return recipeIngredientNames(r).some(n => n.toLowerCase().includes(q));
     });
+    // 1) 动态分类条：按食材归类，统计每类数量
+    const counts = {};
+    list.forEach(r => { const g = recipeGroup(r); counts[g] = (counts[g] || 0) + 1; });
+    const groups = [...new Set(['🍰 甜品', ...Object.keys(counts).sort(), ...Object.keys(RECIPE_GROUPS), '📦 其他'])];
+    const cats = ['全部', ...groups];
+    if (!cats.includes(recMineCat)) recMineCat = '全部';
+    const segBar = $('rec-mine-cat');
+    if (segBar) {
+      segBar.innerHTML = cats.map(c =>
+        `<button class="seg-btn${c === recMineCat ? ' active' : ''}" data-cat="${escapeHtml(c)}">${c === '全部' ? c : recipeArt(c, 'group-icon') + escapeHtml(groupLabel(c))}<span class="seg-count">${c === '全部' ? list.length : counts[c] || 0}</span></button>`
+      ).join('');
+    }
+    if (recMineCat !== '全部') list = list.filter(r=>recipeGroup(r)===recMineCat);
     const order = $('cook-sort').value;
     if (order) list.sort((a,b)=>(cookCount(b)-cookCount(a))*(order==='most'?1:-1));
     const grid = $('rec-mine-grid');
@@ -1179,7 +1184,7 @@
     html += '<button id="rd-del" class="block-btn danger">🗑️ 删除菜谱</button>';
     if (r.note) html += '<p class="xm-panel">心得 · '+escapeHtml(r.note)+'</p>';
     if (r.tags?.length) html = '<div class="xm-chips">'+r.tags.map(t=>'<span class="chip">'+escapeHtml(t)+'</span>').join('')+'</div>'+html;
-    html = '<span class="chip">'+recipeStage(r)+'</span>'+html;
+    html = '<span id="cook-stage" class="chip">'+escapeHtml(recipeStage(r))+'</span>'+html;
     const previous = lastCooked(r);
     if (previous) html = '<p class="tip">上次记餐 · ' + escapeHtml(previous) + '</p>' + html;
     html = '<div class="cook-counter"><strong id="cook-total">做过 '+cookCount(r)+' 次</strong><button id="cook-minus" aria-label="减一次">−</button><button id="cook-plus">做了一次 ＋</button></div><p class="tip">单独统计下厨次数，记餐不会加次数。</p>'+html;
@@ -1192,7 +1197,10 @@
         await DB.putRecipe(updated);
         Object.assign(r,updated);
         renderRecipes();
-        if ($('cook-total') === total) total.textContent = '做过 '+cookCount(r)+' 次';
+        if ($('cook-total') === total) {
+          total.textContent = '做过 '+cookCount(r)+' 次';
+          $('cook-stage').textContent = recipeStage(r);
+        }
       } catch { toast('未能保存次数，请重试'); }
       finally {
         if ($('cook-total') === total) {

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+<title>便携手帕纸</title>
+<defs>
+ <linearGradient id="pack" x2=".25" y2="1"><stop stop-color="#b0f1d4"/><stop offset=".36" stop-color="#5bd5b9"/><stop offset="1" stop-color="#22a990"/></linearGradient>
+ <linearGradient id="fold" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d4e3ea"/></linearGradient>
+ <g id="flower" fill="#fffef2"><circle cx="-6" r="5"/><circle cx="6" r="5"/><circle cy="-6" r="5"/><circle cy="6" r="5"/><circle r="4" fill="#ffc848"/></g>
+</defs>
+<rect width="160" height="160" fill="white"/>
+<ellipse cx="82" cy="123" rx="60" ry="9" fill="#234735" opacity=".09"/>
+<g transform="rotate(-19 80 88)">
+ <path d="M16 60H144V119L138 116 133 119 126 116H28L22 119 16 116Z" fill="#249b88"/>
+ <path d="M23 93H138V111Q136 122 124 122H36Q23 122 23 111Z" fill="#158978"/>
+ <path d="M16 50L22 53 27 49H133L138 53 144 50V106L138 103 132 107H28L22 103 16 106Z" fill="url(#pack)" stroke="#349985"/>
+ <path d="M21 55V100M25 54V103M135 54V103M139 55V100" fill="none" stroke="#208574" opacity=".6" stroke-width="2"/>
+ <rect x="36" y="58" width="88" height="34" rx="17" fill="#abefda" stroke="#e9fff6" stroke-width="2"/>
+ <rect x="46" y="68" width="68" height="15" rx="8" fill="#27877e"/>
+ <g stroke="#b4c9d0" stroke-width="2" stroke-linejoin="round">
+ <path d="M55 78Q58 58 48 33L79 21 97 37 117 31 105 77Z" fill="url(#fold)"/>
+ <path d="M56 78L41 43 65 39 89 52 111 42 105 78Z" fill="#fcfefe"/>
+ <path d="M57 78L68 57 82 67 107 56 102 78Z" fill="url(#fold)"/>
+ </g>
+ <use href="#flower" x="39" y="94"/><use href="#flower" x="121" y="93"/>
+ <path d="M33 110H126M37 116H123" stroke="#60c6ac" stroke-width="2" opacity=".55"/>
+</g></svg>

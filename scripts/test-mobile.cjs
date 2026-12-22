@@ -60,11 +60,26 @@ async function test(){
  await p.click('#r-fetch');
  await p.waitForSelector('#rec-mine-grid .rec-card');assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),2);
  await p.click('#rec-mine-grid .rec-card:first-child');
- await p.click('#rd-edit');await p.selectOption('#r-stage','喜欢');await p.fill('#r-note','下次少放盐');
+ for(const n of [1,2,1,2]){
+   await p.click(n===1 && (await p.textContent('#cook-total')).includes('2')?'#cook-minus':'#cook-plus');
+   await p.waitForFunction(n=>document.querySelector('#cook-total').textContent.includes(n+' 次'),n);
+ }
+ await p.click('#rd-edit');
+ assert.equal(await p.inputValue('#r-count'),'2');
+ await p.fill('#r-count','5');await p.selectOption('#r-cat','🍰 甜品');
+ await p.fill('#r-name','双皮奶');await p.selectOption('#r-stage','喜欢');await p.fill('#r-note','下次少放盐');
  await p.click('#recipe-edit-form [type=submit]');
  await p.waitForSelector('#sheet-recipe-edit:not(.show)',{state:'attached'});
  await p.selectOption('#stage-filter','喜欢');
  assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
+ await p.selectOption('#stage-filter','');
+ await p.selectOption('#cook-sort','most');
+ assert.match(await p.locator('#rec-mine-grid .rec-card').first().textContent(),/双皮奶.*5 次/);
+ await p.selectOption('#cook-filter','often');
+ assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
+ await p.click('#rec-mine-cat [data-cat="🍰 甜品"]');
+ assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
+ await snap('collection');
  await nav('me');await p.selectOption('#set-theme','dark');
  await nav('home');await snap('dark');
  await nav('me');await p.selectOption('#set-theme','light');
@@ -88,6 +103,10 @@ async function test(){
  await p.click('#art-picker summary');await p.fill('#art-search','萝卜');
  await p.waitForFunction(()=>document.querySelector('#art-grid img')?.naturalWidth>0);
  await snap('radishes');await p.click('#art-picker summary');
+ await p.fill('#item-name','便携的小包纸巾');
+ assert.equal(await p.inputValue('#item-cat'),'日用品');
+ await p.waitForFunction(()=>document.querySelector('#art-preview img[src$="pocket-tissue.svg"]')?.naturalWidth>0);
+ await p.fill('#art-search','纸巾');await snap('pocket');
  await p.fill('#item-name','黄萝卜');
  assert.equal(await p.inputValue('#item-cat'),'蔬菜肉类');
  await p.waitForSelector('#art-preview img');
@@ -110,6 +129,9 @@ async function test(){
  await p.evaluate(()=>navigator.serviceWorker.ready);
  await ctx.setOffline(true);await p.reload();await p.waitForSelector('#home-plan button');
  await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/kcal/);
+ await nav('recipes');await p.click('[data-seg=mine]');
+ await p.selectOption('#cook-filter','often');
+ assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*5 次/);
  console.log('checks',errors);assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 }

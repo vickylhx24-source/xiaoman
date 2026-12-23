@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=28">
+  <link rel="stylesheet" href="./styles.css?v=29">
 </head>
 <body>
   <header class="appbar">
@@ -60,11 +60,27 @@
       <details class="xm-panel" id="space-map">
         <summary>我的空间 · 按房间查看</summary>
         <button type="button" class="link-btn" id="map-zoom">放大插画</button> · 点柜子查看批次
+        <label id="map-alert-label"><input id="map-alert" type="checkbox"> 只标临期和已过期</label>
         <div id="map-caption"></div>
         <div class="map-scroll"><div id="home-map">        <img src="./assets/app/spaces.png" alt="客厅、卧室、厨房、阳台及卫生间布局" loading="lazy"></div></div>
         <div id="room-links"></div>
 
       </details>
+      <details id="cabinet" class="xm-panel" hidden>
+        <summary id="cabinet-title"></summary>
+        <div id="cabinet-actions"></div>
+        <div id="cabinet-map"></div>
+      </details>
+      <details id="fridge" class="xm-panel">
+        <summary>冰箱分层图 <span id="fridge-total"></span></summary>
+        <p id="fridge-help">点层板查看批次 · 橙色临期，红色已过期</p>
+        <div id="fridge-map">
+          <img src="./assets/app/fridge.webp" alt="冷藏室、门架、变温室和冷冻室" loading="lazy" width="768" height="1152">
+          <div id="fridge-actions"></div>
+        </div>
+        <div id="fridge-unset"></div>
+      </details>
+      <div id="fridge-filter" hidden></div>
       <div class="space-picker" id="space-filter"></div>
       <div id="shelf-nav"></div>
       <button type="button" id="find-map" hidden></button>
@@ -192,8 +208,15 @@
     <section id="view-me" class="view">
       <div class="card-block">
         <h2>设置</h2>
-        <label class="row">提前提醒天数
+        <label class="row">统一提前天数
           <input id="set-advance" type="number" min="0" max="60" value="3"> 天</label>
+        <details class="xm-panel" id="expiry-settings"><summary>按分类设置临期提醒</summary>
+          <label class="row">启用分类天数<input id="expiry-enabled" type="checkbox"></label>
+          <div id="expiry-options">
+            <p>分类天数优先。填 0 只在到期当天提醒，留空跟随统一天数。开封后按两个到期日中较早的日期计算。</p>
+            <div id="expiry-days"></div>
+          </div>
+        </details>
         <label class="row">主题
           <select id="set-theme"><option value="light">浅色</option><option value="dark">深色</option></select></label>
         <label class="row">开启通知
@@ -462,11 +485,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=28"></script>
-  <script src="./js/db.js?v=28"></script>
-  <script src="./js/recipes.js?v=28"></script>
-  <script src="./js/nutrition.js?v=28"></script>
-  <script src="./js/spaces.js?v=28"></script>
-  <script src="./js/app.js?v=28"></script>
+  <script src="./js/knowledge.js?v=29"></script>
+  <script src="./js/db.js?v=29"></script>
+  <script src="./js/recipes.js?v=29"></script>
+  <script src="./js/nutrition.js?v=29"></script>
+  <script src="./js/spaces.js?v=29"></script>
+  <script src="./js/app.js?v=29"></script>
 </body>
 </html>

@@ -31,6 +31,32 @@ async function run() {
   assert.equal(a.addDays('2026-03-01',-1),'2026-02-28');
   for (const view of ['home','items','recipes','nutrition','me','stats','reminders']) a.showView(view);
   const today = a.todayStr();
+  const check=(category,days)=>a.statusOf({category,quantity:1,expiryDate:a.addDays(today,days)});
+  for(const [cat,n] of Object.entries({水果:2,蛋奶:3,饮料:7,冷冻食品:14,其他:3})){
+    assert(check(cat,n).expiring);
+    assert(!check(cat,n+1).expiring);
+    assert(check(cat,-1).expired);
+  }
+  a.state.settings.categoryDays.水果=0;
+  assert(check('水果',0).expiring && !check('水果',1).expiring);
+  a.state.settings.categoryDays.水果=2;
+  const cabinet=el('cabinet');
+  for(const [room,units] of Object.entries(w.Spaces.rooms)){
+    for(const [unit,spec] of Object.entries(units)){
+      if(!spec || unit.startsWith('冰箱-')) continue;
+      const path=['鞋柜','零食柜'].includes(unit)?unit:room+'-'+unit;
+      w.Spaces.cabinet(cabinet,path,[],a.statusOf,()=>{});
+      assert(!cabinet.hidden,path);
+      const keys=Array.from(cabinet.querySelectorAll('.fridge-tier'),b=>b.title);
+      assert.equal(new Set(keys).size,Array.isArray(spec)?spec.length:spec,path);
+      for(const value of keys) assert(w.Spaces.describe(value).level,value);
+    }
+  }
+  const itemsAtDoor=[-1,1,2].map(days=>({location:'冰箱-门架-第1层',category:'水果',quantity:1,expiryDate:a.addDays(today,days)}));
+  w.Spaces.fridge(el('fridge'),itemsAtDoor,a.statusOf,()=>{},'');
+  assert.equal(el('fridge-map').querySelectorAll('.expired').length,1);
+  assert.match(el('fridge-total').textContent,/已过期 1 · 临期 2/);
+  a.showView('items');
   const r = {id:'dish',name:'番茄豆腐汤',ingredients:['西红柿','豆腐'],steps:[],images:[]};
   await w.DB.putRecipe(r);
   const items = ['豆腐','豆腐','番茄'].map((name,i)=>a.makeItem({name,quantity:2,expiryDate:a.addDays(today,i-1)}));

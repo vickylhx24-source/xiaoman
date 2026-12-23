@@ -55,6 +55,14 @@ async function test(){
  assert(!await p.locator('#space-map').evaluate(e=>e.open));
  assert.equal(await p.inputValue('#search-q'),'鸡蛋');
  await p.fill('#search-q','');
+ assert.equal(await p.locator('#fridge-map .fridge-tier').count(),10);
+ await p.locator('#fridge').scrollIntoViewIfNeeded();
+ await snap('fridge-view');
+ await p.tap('#fridge-actions button:nth-child(2)');
+ assert.equal(await p.locator('#items-list .card').count(),3);
+ await p.tap('#fridge summary');
+ await p.tap('#fridge-map [title="冰箱-冷藏室-第2层"]');
+ assert.equal(await p.inputValue('#space-filter select:last-child'),'第2层');
  await p.tap('#shelf-nav div button:last-child');
  assert.equal(await p.locator('#items-list .card').count(),3);
  await p.tap('#shelf-nav div button:nth-child(3)');
@@ -67,6 +75,12 @@ async function test(){
  await p.click('#map-zoom');
  await p.tap('#home-map [title="厨房-壁挂调味盒"]');
  assert.equal(await p.inputValue('#space-filter select:nth-child(2)'),'壁挂调味盒');
+ await p.click('#space-map summary');
+ await p.tap('#home-map [title="卧室-二号衣柜"]');
+ assert.equal(await p.locator('#cabinet-map button').count(),5);
+ await snap('closet-view');
+ await p.tap('#cabinet-map [title="卧室-二号衣柜-右侧第3层"]');
+ assert.equal(await p.inputValue('#space-filter select:last-child'),'右侧第3层');
  await p.click('#space-map summary');
  await p.click('#room-links button:first-child');
  assert(await p.locator('#items-list .card').count()>0);

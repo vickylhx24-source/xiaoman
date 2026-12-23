@@ -47,6 +47,33 @@
     $('low-field').hidden = !enabled;
     $('item-low').disabled = !enabled;
   }
+  const defaultWindows={蔬菜肉类:2,水果:2,蛋奶:3,饮料:7,零食:7,冷冻食品:14};
+  function alertDays(category) {
+    const s=state.settings;
+    const days=s.categoryDays?.[category];
+    return s.useCategoryDays && Number.isInteger(days) && days>=0 && days<=60 ? days : Number(s.advanceDays);
+  }
+  function renderWindows() {
+    const s=state.settings;
+    $('expiry-enabled').checked=s.useCategoryDays;
+    $('expiry-options').hidden=!s.useCategoryDays;
+    $('expiry-days').replaceChildren(...KB.categories.map(({id})=>{
+      const row=document.createElement('label');
+      row.className='row';
+      const field=document.createElement('input');
+      field.type='number'; field.min=0; field.max=60;
+      field.placeholder=s.advanceDays;
+      field.value=Object.hasOwn(s.categoryDays,id)?s.categoryDays[id]:'';
+      field.onchange=()=>{
+        if (!field.checkValidity()) { field.reportValidity(); return; }
+        if (field.value==='') delete s.categoryDays[id];
+        else s.categoryDays={...s.categoryDays,[id]:field.valueAsNumber};
+        saveSetting('categoryDays',s.categoryDays);
+      };
+      row.append(id,field,'天');
+      return row;
+    }));
+  }
   function statusOf(it) {
     const s = state.settings;
     const lowThreshold = (it.lowThreshold === '' || it.lowThreshold == null) ? null : Number(it.lowThreshold);
@@ -55,7 +82,7 @@
     const eff = [afterOpen, it.expiryDate].filter(Boolean).sort()[0] || '';
     const d = it.quantity > 0 ? daysLeft(eff) : null;
     const expired = d != null && d < 0;
-    const expiring = d != null && d >= 0 && d <= Number(s.advanceDays);
+    const expiring = d != null && d >= 0 && d <= alertDays(it.category);
     const opened = !!it.openDate;
     let primary = 'ok';
     if (expired) primary = 'expired';
@@ -111,6 +138,8 @@
     const members = await DB.getSetting('members');
     const member = await DB.getSetting('member');
     if (adv != null) state.settings.advanceDays = adv;
+    state.settings.categoryDays=(await DB.getSetting('categoryDays')) ?? {...defaultWindows};
+    state.settings.useCategoryDays=(await DB.getSetting('useCategoryDays')) ?? (adv==null);
     if (theme) state.settings.theme = theme;
     if (notify != null) state.settings.notify = notify;
     if (Array.isArray(members)) state.settings.members = members;
@@ -201,12 +230,30 @@
     }
     syncFilter = Spaces.picker($('space-filter'),filterSpace);
     $('find-map').onclick=()=>{
+      $('map-alert').checked=false;
+      renderItems();
       $('space-map').open=true;
       $('home-map').classList.remove('large');
       $('map-zoom').textContent='放大插画';
       $('space-map').scrollIntoView({block:'start'});
     };
-    Spaces.bindMap($('home-map'),value=>jumpToSpace(value,true));
+    Spaces.bindMap($('home-map'),value=>{
+      jumpToSpace(value,true);
+      if (!$('cabinet').hidden && !Spaces.describe(value).level) {
+        $('cabinet').open=true;
+        $('cabinet').scrollIntoView({block:'start'});
+      }
+      if(value.startsWith('冰箱-')){
+        $('fridge').open=true;
+        $('fridge').scrollIntoView({block:'start'});
+      }
+    });
+    $('fridge').ontoggle=()=>{if ($('fridge').open) $('space-map').open=false;};
+    $('space-map').ontoggle=()=>{
+      if ($('space-map').open) { $('fridge').open=false; $('cabinet').open=false; }
+    };
+    $('cabinet').ontoggle=()=>{if ($('cabinet').open) $('space-map').open=false;};
+    $('map-alert').onchange=renderItems;
     $('map-zoom').onclick=()=>{
       const large=$('home-map').classList.toggle('large');
       $('map-zoom').textContent=large?'缩小插画':'放大插画';
@@ -387,7 +434,17 @@
       $(id).addEventListener('change', saveNutriProfile));
 
     // 设置页
-    $('set-advance').addEventListener('change', e => saveSetting('advanceDays', state.settings.advanceDays = Number(e.target.value)));
+    $('set-advance').onchange=e=>{
+      const field=e.target;
+      if (!field.value || !field.checkValidity()) {field.value=state.settings.advanceDays;return;}
+      saveSetting('advanceDays',state.settings.advanceDays=field.valueAsNumber);
+      saveSetting('useCategoryDays',state.settings.useCategoryDays);
+      renderWindows();
+    };
+    $('expiry-enabled').onchange=e=>{
+      saveSetting('useCategoryDays',state.settings.useCategoryDays=e.target.checked);
+      renderWindows();
+    };
     $('set-theme').addEventListener('change', e => { state.settings.theme = e.target.value; saveSetting('theme', e.target.value); applyTheme(); });
     $('set-notify').addEventListener('change', e => { state.settings.notify = e.target.checked; saveSetting('notify', e.target.checked); if (e.target.checked) askNotify(); });
     $('set-member').addEventListener('change', e => { state.settings.member = e.target.value; saveSetting('member', e.target.value); });
@@ -885,13 +942,15 @@
     };
     showSheet('sheet-move',true);
   }
-  function jumpToSpace(value,keepSearch=false) {
+  function jumpToSpace(value,keepSearch=false,status="",missing=false) {
     const f=state.filter;
     f.cat=f.member=$('filter-cat').value=$('filter-member').value='全部';
     if (!keepSearch) f.q=$('search-q').value='';
-    f.status=$('filter-location').value='';
+    $('filter-location').value='';
+    f.status=status;
     buildStatusChips();
-    unassigned=false;
+    unassigned=missing;
+    $('fridge').open=$('cabinet').open=false;
     spacePath=value;
     syncFilter(value==='其他位置'?'':value);
     $('space-map').open=false;
@@ -908,11 +967,19 @@
     const stock=state.items.filter(i=>i.quantity>0);
     const matchText=i=>[i.name,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase());
     const targets=f.q ? stock.filter(matchText) : stock;
-    const mapped=Spaces.markMap($('home-map'),targets,f.q);
+    const selectTier=(value,status,missing)=>jumpToSpace(value,true,status,missing);
+    Spaces.cabinet($('cabinet'),spacePath,targets,statusOf,selectTier);
+    $('fridge').hidden=!$('cabinet').hidden;
+    Spaces.fridge($('fridge'),targets,statusOf,selectTier,spacePath);
+    $('fridge-filter').hidden=spacePath!=='冰箱';
+    $('fridge-filter').textContent='当前范围 · 整台冰箱';
+    $('fridge-help').textContent=(f.q?'搜索“'+f.q+'” · ':'')+'点层板查看批次 · 橙色临期，红色已过期';
+    const markers=$('map-alert').checked?targets.filter(i=>rank(i)>=2):targets;
+    const mapped=Spaces.markMap($('home-map'),markers,f.q,statusOf);
     $('find-map').hidden=!f.q;
-    $('find-map').textContent='图上查找 · '+mapped+' 批已定位';
-    $('map-caption').textContent=(f.q?'“'+f.q+'” · ':'')+'图中数字为在库批次'+
-      (targets.length>mapped?' · '+(targets.length-mapped)+' 批未标在图上':'');
+    $('find-map').textContent=$('map-alert').checked?'图上查找全部匹配物品':'图上查找 · '+mapped+' 批已定位';
+    $('map-caption').textContent=(f.q?'“'+f.q+'” · ':'')+'按位置计批 · 橙色临期，红色已过期'+
+      (markers.length>mapped?' · '+(markers.length-mapped)+' 批未标在图上':'');
     Spaces.shelves($('shelf-nav'),spacePath,targets,(value,missing)=>{
       unassigned=missing;
       syncFilter(value);
@@ -939,6 +1006,7 @@
     else if (spacePath) list=list.filter(i=>rooms.includes(spacePath)
       ? Spaces.roomOf(i.location)===spacePath
       : Spaces.matches(i.location,spacePath));
+    if (spacePath) list=list.filter(i=>i.quantity>0);
     if (unassigned) list=list.filter(i=>!Spaces.describe(i.location).level);
     if (f.cat !== '全部') list = list.filter(i => i.category === f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
@@ -1078,7 +1146,7 @@
     items.forEach(it => {
       const s = statusOf(it);
       if (s.expired || it.quantity <= 0) return;
-      const urg = s.expiring ? 1 + Number(state.settings.advanceDays) - s.expiryDays : 0;
+      const urg = s.expiring ? 1 + alertDays(it.category) - s.expiryDays : 0;
       (state.recipes || []).forEach(r => {
         const names = recipeIngredientNames(r).map(x => x.toLowerCase());
         if (r.stage !== '不再做' && names.some(k => canUse(it,k))) {
@@ -2508,6 +2576,7 @@
     renderBackupHint();
     DB.getSetting('beforeImport').then(data=>{$('rollback-import').hidden=!data;});
     $('set-advance').value = state.settings.advanceDays;
+    renderWindows();
     $('set-theme').value = state.settings.theme;
     $('set-notify').checked = state.settings.notify;
     $('set-autocal').checked = !!state.settings.autoCal;
@@ -2701,6 +2770,7 @@
           settings[key] = data.settings[key];
           changes.push({store:'settings',put:{key,value:settings[key]}});
         }
+        if (!settings.categoryDays || typeof settings.categoryDays!=='object' || Array.isArray(settings.categoryDays)) throw Error('分类提醒无效');
         const p = settings.personal;
         if (![p.aliases,p.categories,p.locations].every(Array.isArray) ||
             !p.aliases.every(a=>Array.isArray(a) && a.length===2) ||

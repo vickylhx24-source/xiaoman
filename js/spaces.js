@@ -72,7 +72,7 @@ window.Spaces = (() => {
     const label=names[unit]||unit||'';
     const spec=rooms[room]?.[unit];
     const levels=Array.isArray(spec)?spec:tiers(spec||0);
-    const level=levels.find(l=>path(room,unit,l)===location);
+    const level=location==='冰箱-变温室'?levels[0]:levels.find(l=>path(room,unit,l)===location);
     return {room,unit,level,levels,base:path(room,unit),search:[room,label,location].join(' ')};
   }
 
@@ -113,18 +113,21 @@ window.Spaces = (() => {
     }
   }
   function matches(location,query) {
-    return location===query || location?.startsWith(query+'-');
+    return location===query || location?.startsWith(query+'-') ||
+      (location==='冰箱-变温室' && query==='冰箱-变温室-第1层');
   }
 
-  function markMap(root,items,query) {
+  function markMap(root,items,query,status) {
     const zones=Array.from(root.querySelectorAll('button'));
-    const counts=new Map();
+    const counts=new Map(), flags=new Map();
     let mapped=0;
     for (const item of items) {
       // 侧面挂钩优先于整个储物柜，同一批只计一次。
       const zone=zones.filter(b=>matches(item.location,b.title))
         .sort((a,b)=>b.title.length-a.title.length)[0];
       if (!zone) continue;
+      const flag=status(item).primary;
+      if (flag==='expired' || (flag==='expiring' && !flags.has(zone))) flags.set(zone,flag);
       counts.set(zone,(counts.get(zone)||0)+1);
       mapped++;
     }
@@ -135,6 +138,7 @@ window.Spaces = (() => {
       button.setAttribute('aria-label',button.title+'，'+n+' 批');
       if (n) {
         const badge=document.createElement('span');
+        badge.className=flags.get(button)||'';
         badge.textContent=n;
         button.append(badge);
       }
@@ -176,5 +180,120 @@ window.Spaces = (() => {
       current.offsetLeft+current.offsetWidth>strip.scrollLeft+strip.clientWidth))
       strip.scrollLeft=current.offsetLeft-8;
   }
-  return {picker,roomOf,rooms,describe,bindMap,markMap,shelves,matches};
+  // 柜体裁切框使用全景图像素。每组依次为左、右边界、各层分界线和起始层位。
+  const cabinets={
+    木质置物架:[103,190,193,445,[103,193,[190,284,329,378,445]]],
+    零食柜:[294,308,366,444,[294,366,[308,350,394,444]]],
+    鞋柜:[650,219,756,384,[650,704,[219,250,276,302,328,354,384],0,2],[704,756,[219,250,276,302,328,354,384],1,2]],
+    鞋柜顶收纳筐:[647,180,757,223,[647,704,[180,223]],[704,757,[180,223],1]],
+    鞋柜下钢架:[649,381,760,448,[649,760,[381,421,448]]],
+    钢制置物架:[874,163,1008,449,[874,1008,[163,198,232,312,349,386,449]]],
+    一号衣柜:[20,560,201,832,[20,201,[560,645,832]]],
+    二号衣柜:[199,569,341,827,[199,267,[569,685,827]],[267,341,[569,647,715,827],2]],
+    梳妆台:[340,550,538,746,[340,538,[550,625,701,746]]],
+    马卡龙柜:[392,739,471,845,[392,471,[739,775,805,845]]],
+    储物架:[829,557,1011,830,[829,1011,[557,635,678,720,764,830]]],
+    储物柜:[173,920,377,1205,[173,327,[920,980,1024,1065,1106,1147,1205]],[327,377,[920,1205],6]],
+    水池下置物架:[563,1067,814,1203,[563,814,[1067,1139,1203]]],
+    调味架:[866,1018,946,1069,[866,946,[1018,1042,1069]]],
+    壁挂调味盒:[857,952,950,1009,[857,950,[952,983]],[857,904,[983,1009],1],[904,950,[983,1009],2]]
+  };
+  function cabinet(root,selection,items,status,choose) {
+    const {unit,base,levels}=describe(selection);
+    const spec=cabinets[unit];
+    root.hidden=!spec;
+    if (!spec) { root.open=false; return; }
+    const [x,y,r,b,...columns]=spec, w=r-x,h=b-y;
+    const rows=items.filter(it=>matches(it.location,base));
+    const map=root.querySelector('#cabinet-map');
+    map.replaceChildren();
+    map.style.aspectRatio=w+' / '+h;
+    map.style.maxWidth=Math.min(360,470*w/h)+'px';
+    map.style.backgroundSize=102400/w+'% '+153600/h+'%';
+    map.style.backgroundPosition=100*x/(1024-w)+'% '+100*y/(1536-h)+'%';
+    root.querySelector('summary').textContent=(names[unit]||unit)+' · '+rows.length+' 批';
+    const actions=root.querySelector('#cabinet-actions');
+    actions.replaceChildren();
+    for (const [key,label] of [['','全柜'],['expiring','临期'],['expired','已过期'],['unset','未分层']]) {
+      const n=rows.filter(i=>!key || (key==='unset'?!describe(i.location).level:status(i).primary===key)).length;
+      if (!n && key) continue;
+      const btn=document.createElement('button');
+      btn.textContent=label+' '+n;
+      btn.onclick=()=>choose(base,key==='unset'?'':key,key==='unset');
+      actions.append(btn);
+    }
+    for (const [left,right,edges,start=0,step=1] of columns) {
+      edges.slice(1).forEach((end,i)=>{
+        const label=levels[start+i*step],value=base+'-'+label;
+        const flags=rows.filter(it=>it.location===value).map(it=>status(it).primary);
+        const btn=document.createElement('button');
+        btn.title=value;
+        btn.setAttribute('aria-label',value+'，'+flags.length+' 批');
+        btn.className='fridge-tier '+(flags.includes('expired')?'expired':flags.includes('expiring')?'expiring':'');
+        btn.style.cssText='left:'+100*(left-x)/w+'%;width:'+100*(right-left)/w+'%;top:'+100*(edges[i]-y)/h+'%;height:'+100*(end-edges[i])/h+'%';
+        const tag=document.createElement('span');
+        tag.textContent=(label.split('（')[0].replace('第','').replace('层','').replace('侧','').replace('格',''))+' · '+flags.length;
+        btn.append(tag);
+        btn.onclick=()=>choose(value);
+        map.append(btn);
+      });
+    }
+  }
+  function fridge(root,items,status,choose,selected) {
+    const actions=root.querySelector('#fridge-actions');
+    const stock=items.filter(i=>i.location?.startsWith('冰箱-'));
+    const groups=new Map();
+    const totals={expired:0,expiring:0};
+    for (const item of stock) {
+      const {base,level}=describe(item.location);
+      const key=base==='冰箱-变温室' ? base+'-第1层' : (level?item.location:base);
+      if (!groups.has(key)) groups.set(key,[]);
+      const flag=status(item).primary;
+      if (Object.hasOwn(totals,flag)) totals[flag]++;
+      groups.get(key).push(flag);
+    }
+    const make=(label,action)=>{
+      const b=document.createElement('button');
+      b.type='button'; b.textContent=label; b.onclick=action;
+      return b;
+    };
+    root.querySelector('#fridge-total').textContent=stock.length+' 批'+
+      (totals.expired?' · 已过期 '+totals.expired:'')+(totals.expiring?' · 临期 '+totals.expiring:'');
+    actions.replaceChildren();
+    for (const [type,label] of [['','全部'],['expiring','临期'],['expired','已过期']]) {
+      const n=type?totals[type]:stock.length;
+      const b=make(label+' '+n,()=>choose('冰箱',type));
+      b.disabled=!n && !!type;
+      actions.append(b);
+    }
+    const map=root.querySelector('#fridge-map');
+    map.querySelectorAll('.fridge-tier').forEach(b=>b.remove());
+    const unset=root.querySelector('#fridge-unset');
+    unset.replaceChildren();
+    for(const [unit,x,w,edges] of [
+      ['冷藏室',5,53,[7,22,33,47]],['门架',59,36,[6,20,33,47]],
+      ['变温室',5,53,[48,59]],['冷冻室',5,53,[60,70,81,94]]
+    ]) {
+      const base='冰箱-'+unit;
+      for(let i=0;i<edges.length-1;i++){
+        const value=base+'-第'+(i+1)+'层';
+        const rows=groups.get(value)||[];
+        const label=unit==='变温室'?unit:unit+' '+(i+1);
+        const flag=rows.includes('expired')?'expired':rows.includes('expiring')?'expiring':'';
+        const b=make('',()=>choose(value));
+        b.className='fridge-tier '+flag;
+        b.style.cssText='left:'+x+'%;width:'+w+'%;top:'+edges[i]+'%;height:'+(edges[i+1]-edges[i])+'%';
+        b.title=value;
+        b.setAttribute('aria-pressed',String(value===selected));
+        b.setAttribute('aria-label',value+'，'+rows.length+' 批'+(flag==='expired'?'，有过期':flag?'，有临期':''));
+        const tag=document.createElement('span');
+        tag.textContent=label+' · '+rows.length;
+        b.append(tag);
+        map.append(b);
+      }
+      const count=groups.get(base)?.length;
+      if(count) unset.append(make(unit+'未分层 · '+count,()=>choose(base,'',true)));
+    }
+  }
+  return {picker,roomOf,rooms,describe,bindMap,markMap,shelves,matches,fridge,cabinet};
 })();

@@ -26,7 +26,12 @@ async function test(){
  await p.waitForSelector('#home-plan button');
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));
- await nav('items');await p.locator('#items-list [data-act=more]').first().click();await p.locator('#items-list [data-act=buy]').first().click();
+ await nav('items');
+ const stockCard=p.locator('#items-list .card').first();
+ assert.ok(await stockCard.locator('.card-acts button:visible').count()<=2);
+ await stockCard.locator('[data-act=more]').click();
+ await stockCard.locator('[data-act=edit-more]').waitFor();
+ await p.locator('#items-list [data-act=buy]').first().click();
  await p.waitForFunction(async()=> (await DB.getAllShopping()).length>0);
  await nav('home');await p.waitForSelector('#home-shopping');
  assert(await p.evaluate(()=>document.querySelector('#home-shopping').offsetTop > document.querySelector('#home-alerts').offsetTop));

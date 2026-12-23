@@ -490,8 +490,13 @@ body:has(.sheet.show) { overflow:hidden; }
 .stock-title{display:flex;align-items:center;gap:8px;font-size:16px;margin:8px 0 0;color:var(--primary)}
 .stock-title small{font-weight:500;border-radius:16px;background:var(--card);padding:2px 9px;color:var(--muted)}
 .stock-title.level-3{color:#d45643}.stock-title.level-2{color:#c47419}.stock-title.level-1{color:#a68016}
-#items-list .card{padding:12px;gap:10px}
-#items-list .card .meta{line-height:1.5}
+#items-list .card{padding:9px 12px;gap:9px;align-items:center}
+#items-list .card .meta{line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
+#items-list .badges{margin-top:4px}
+#items-list .badges:empty{display:none}
+#items-list button.name{border:0;background:none;padding:0;color:inherit;text-align:left;cursor:pointer;min-height:24px;max-width:100%}
+#items-list .name svg{margin-left:5px;color:var(--muted);vertical-align:middle}
+#batch-tools[open] ~ #items-list .name svg{display:none}
 #items-list .card-top{flex-wrap:wrap}
 #items-list .badges:empty{display:none}
 @media(max-width:360px){#item-form .item-extra .two{grid-template-columns:100%}#items-list .card-acts{grid-template-columns:repeat(2,34px)}}
@@ -518,8 +523,8 @@ body:has(.sheet.show) { overflow:hidden; }
 #items-list .card{flex-wrap:wrap}
 #items-list .card-acts{grid-template-columns:44px;gap:4px}
 #items-list .card-acts button{font-size:13px;width:100%;height:36px;padding:0;color:var(--primary)}
-#items-list .card-acts [data-act=edit]{order:-1}
-#items-list .card:not(.expanded) .card-acts button:not([data-act=edit]):not([data-act=more]):not([data-act=use]){display:none}
+#items-list .card-acts [data-act=edit-more]{order:-1}
+#items-list .card:not(.expanded) .card-acts button:not([data-act=more]):not([data-act=use]){display:none}
 #items-list .expanded .card-acts{flex-basis:100%;grid-template-columns:repeat(auto-fit,minmax(46px,1fr))}
 #items-list .expanded [data-act=del]{color:#be4734}
 #items-list .expanded [data-act=more]{background:var(--primary);color:white}
@@ -668,7 +673,7 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #meal-stock .use-stock label{margin:0;overflow-wrap:anywhere}
 #use-info{display:flex;gap:12px;align-items:center}
 #pack-total,#use-left,#snapshot-status{font-size:14px;color:var(--primary)}
-#items-list .card:not(.expanded) .card-acts button[data-act=use]{display:block;color:var(--primary);background:var(--soft)}
+#items-list .card:not(.expanded) .card-acts button[data-act=use]{order:-1;display:block;color:var(--primary);background:var(--soft)}
 #history-list p{font-size:14px;overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding-bottom:10px}
 #history-list small{color:var(--muted);display:block;margin-top:4px}
 #snapshot-list span{font-size:13px}

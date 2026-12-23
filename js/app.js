@@ -1135,7 +1135,7 @@
       e.stopPropagation();
       const id = btn.dataset.id, act = btn.dataset.act;
       if (act === 'more') toggleActions(btn.closest('.card'),btn.getAttribute('aria-expanded')!=='true');
-      if (act === 'edit') openItemSheet(id);
+      if ((act === 'edit' || act === 'edit-more') && !$('batch-tools').open) openItemSheet(id);
       if (act === 'open') openMove(id,true);
       if (act === 'move') openMove(id);
       if (act === 'del') discardItem(id);
@@ -1168,7 +1168,7 @@
       <input class="batch-check" aria-label="选择批次" type="checkbox" value="${escapeHtml(it.id)}">
       ${photo}
       <div class="card-body">
-        <div class="card-top"><span class="name">${escapeHtml(it.name)}</span>${price}</div>
+        <div class="card-top"><button type="button" class="name" data-act="edit" data-id="${escapeHtml(it.id)}" aria-label="编辑${escapeHtml(it.name)}">${escapeHtml(it.name)}<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4"/></svg></button>${price}</div>
         <div class="meta">${escapeHtml(it.category)} · ${escapeHtml(it.location || '未定位')}${member}</div>
         <div class="meta">${it.quantity}${escapeHtml(it.unit)}${expLine}</div>
         <div class="badges">${badges}</div>
@@ -1179,7 +1179,7 @@
         ${it.quantity>0 && !s.expired && !s.opened ? '<button data-act="open" data-id="'+escapeHtml(it.id)+'">开封</button>' : ''}
         ${it.quantity>0 ? '<button data-act="move" data-id="'+escapeHtml(it.id)+'">移动</button>' : ''}
         <button data-act="buy" data-id="${it.id}" title="加入待购">待购</button>
-        <button data-act="edit" data-id="${it.id}" title="编辑">编辑</button>
+        <button data-act="edit-more" data-id="${it.id}" title="编辑">编辑</button>
         <button data-act="del" data-id="${it.id}" title="丢弃/过期">丢弃</button>
       </div>
     </div>`;

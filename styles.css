@@ -576,7 +576,7 @@ body:has(.sheet.show) { overflow:hidden; }
 
 #cabinet[hidden],#fridge[hidden]{display:none}
 #cabinet{scroll-margin-top:72px}
-:is(#cabinet-map,#move-cabinet-map){position:relative;background-image:url('./assets/app/spaces.png');margin:10px auto;border-radius:12px}
+:is(#cabinet-map,#move-cabinet-map){position:relative;background-image:url('./assets/app/spaces.webp');margin:10px auto;border-radius:12px}
 #cabinet-actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 #cabinet-actions button{background:#edf3e9;border:none;color:#24563a;padding:8px;border-radius:10px}
 :is(#home-map,#move-home) button span.expiring{background:#a95306}

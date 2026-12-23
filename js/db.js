@@ -1,7 +1,7 @@
 /* IndexedDB 数据层：物品 / 待购清单 / 设置 / 事件(浪费统计) */
 window.DB = (function () {
   const DB_NAME = 'item-keeper';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
   const S = { items: 'items', shopping: 'shopping', settings: 'settings', events: 'events', recipes: 'recipes', nutrition: 'nutrition' };
 
   let _db = null;
@@ -11,6 +11,7 @@ window.DB = (function () {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
+        if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots');
         if (!db.objectStoreNames.contains(S.items)) {
           const s = db.createObjectStore(S.items, { keyPath: 'id' });
           s.createIndex('category', 'category');
@@ -33,11 +34,15 @@ window.DB = (function () {
           s.createIndex('date', 'date');
         }
       };
-      req.onsuccess = (e) => { _db = e.target.result; resolve(_db); };
+      req.onsuccess = (e) => { _db = e.target.result; _db.onversionchange=()=>{_db.close();_db=null;}; resolve(_db); };
       req.onerror = (e) => reject(e.target.error);
     });
   }
-  function store(name, mode) { return open().then(db => db.transaction(name, mode).objectStore(name)); }
+  function store(name, mode) { return open().then(db=>{
+    const tx=db.transaction(name,mode);
+    if(mode==='readwrite') tx.oncomplete=()=>DB.onchange?.([]);
+    return tx.objectStore(name);
+  }); }
   function done(req) { return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); }); }
 
   // ---- items ----
@@ -87,48 +92,100 @@ window.DB = (function () {
   function clearNutrition() { return store(S.nutrition, 'readwrite').then(s => done(s.clear())); }
 
   // 跨表修改在同一事务中提交，避免只记餐却未扣库存，或购物入库一半。
-  async function commit(changes) {
-    if (!changes.length) return;
-    const db = await open();
-    return new Promise((resolve,reject) => {
-      const tx = db.transaction([...new Set(changes.map(c => S[c.store]))], 'readwrite');
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error || Error('写入失败'));
-      try {
-        for (const c of changes) {
-          const target = tx.objectStore(S[c.store]);
-          if (c.clear) target.clear();
-          else if (c.put) target.put(c.put);
-          else if (c.add) target.add(c.add);
-          else target.delete(c.remove);
+  async function commit(changes,action='') {
+    if(!changes.length) return;
+    const db=await open(), stores=new Set(changes.map(c=>S[c.store]));
+    const log=action!==false && stores.has(S.items) && !changes.some(c=>c.clear);
+    if(log) stores.add(S.events);
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction([...stores],'readwrite'),events=[];
+      let conflict=false;
+      tx.oncomplete=()=>{resolve();DB.onchange?.(events);};
+      tx.onabort=()=>reject(new Error(conflict?'库存已变动，请刷新后重试':'写入失败'));
+      function write(c,target,before){
+        if(c.expect && JSON.stringify(before)!==JSON.stringify(c.expect)){
+          conflict=true;tx.abort();return;
         }
-      } catch (err) { tx.abort(); reject(err); }
+        const after=c.put||c.add;
+        if(c.clear) target.clear();
+        else if(c.put) target.put(c.put);
+        else if(c.add) target.add(c.add);
+        else target.delete(c.remove);
+        if(!log || c.store!=='items' || (!before && !after)) return;
+        const it=after||before, now=new Date();
+        const kind=action || (!after?'删除':!before?'入库':before.location!==after.location?'移位':
+          before.openDate!==after.openDate?(after.openDate?'开封':'取消开封'):'修改');
+        const ev={id:'log-'+Date.now()+'-'+Math.random().toString(36).slice(2),type:'stock',action:kind,
+          date:new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10),ts:+now,
+          itemId:it.id,root:it.rootId||it.id,itemName:it.name,category:it.category,
+          from:before?.location||'',to:after?.location||'',oldQty:before?.quantity??0,qty:after?.quantity??0,
+          oldUnit:before?.unit||it.unit,unit:it.unit};
+        tx.objectStore(S.events).add(ev); events.push(ev);
+      }
+      try{
+        for(const c of changes){
+          const target=tx.objectStore(S[c.store]);
+          if((log && c.store==='items' && !c.add) || c.expect){
+            const read=target.get(c.put?.id??c.remove);
+            read.onsuccess=()=>{if(!conflict) write(c,target,read.result);};
+          }else write(c,target);
+        }
+      }catch(err){tx.abort();reject(err);}
     });
   }
+  function adjustStock(entries,action='盘点修正'){
+    return commit(entries.map(({before,after})=>({store:'items',expect:before,put:after})),action);
+  }
 
-  // 盘点和撤销都在同一写事务中核对快照，防止覆盖其他页面的修改。
-  async function adjustStock(entries) {
-    const db=await open();
+  // 按记录复制，不把整个照片库加载到内存。快照与业务表在同一事务中读写。
+  async function snapshots(){
+    const rows=await store('snapshots','readonly').then(s=>done(s.getAll(IDBKeyRange.bound('meta:', 'meta:~'))));
+    return rows.sort((a,b)=>b.ts-a.ts);
+  }
+  async function snapshot(key,restore=false){
+    const db=await open(), names=Object.values(S);
     return new Promise((resolve,reject)=>{
-      const tx=db.transaction(S.items,'readwrite'),items=tx.objectStore(S.items);
-      let conflict=false;
+      const tx=db.transaction([...names,'snapshots'],'readwrite'), dest=tx.objectStore('snapshots');
       tx.oncomplete=()=>resolve();
-      tx.onabort=()=>reject(new Error(conflict?'库存已变动，请重新盘点':'库存写入失败，请重试'));
-      for(const {before,after} of entries){
-        const req=items.get(before.id);
+      tx.onabort=()=>reject(new Error('快照操作失败'));
+      const range=k=>IDBKeyRange.bound([k],[k,[]]);
+      if(restore){
+        const check=dest.get('meta:'+key);
+        check.onsuccess=()=>{
+          if(!check.result){tx.abort();return;}
+          for(const name of names) tx.objectStore(name).clear();
+          const req=dest.openCursor(range(key));
+          req.onsuccess=()=>{
+            const c=req.result;
+            if(c){tx.objectStore(c.key[1]).put(c.value);c.continue();}
+          };
+        };
+        return;
+      }
+      dest.delete(range(key));
+      const meta={key,ts:Date.now(),count:0};
+      let pending=names.length;
+      for(const name of names){
+        const req=tx.objectStore(name).openCursor();
         req.onsuccess=()=>{
-          if(JSON.stringify(req.result)!==JSON.stringify(before)){
-            conflict=true;
-            tx.abort();
-            return;
+          const c=req.result;
+          if(c){
+            if(name==='items') meta.count++;
+            if(name!=='settings'||c.key!=='beforeImport') dest.put(c.value,[key,name,c.key]);
+            c.continue();
+          }else if(!--pending){
+            dest.put(meta,'meta:'+key);
+            const list=dest.getAll(IDBKeyRange.bound('meta:', 'meta:~'));
+            list.onsuccess=()=>list.result.filter(x=>x.key!=='undo').sort((a,b)=>b.ts-a.ts).slice(3).forEach(x=>{
+              dest.delete(range(x.key));dest.delete('meta:'+x.key);
+            });
           }
-          items.put(after);
         };
       }
     });
   }
 
-  return { adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
+  return { snapshots, snapshot, adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
     putShopping, getAllShopping, deleteShopping, clearShopping,
     putSetting, getSetting, putEvent, getAllEvents, clearEvents,
     putRecipe, getAllRecipes, getRecipe, deleteRecipe, clearRecipes,

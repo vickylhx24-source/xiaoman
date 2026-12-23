@@ -10,6 +10,7 @@ async function run() {
   const dom = new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://example.org/xiaoman/'});
   const w = dom.window;
   w.indexedDB = indexedDB;
+  w.IDBKeyRange=devRequire('fake-indexeddb').IDBKeyRange;
   w.confirm = () => true;
   w.HTMLCanvasElement.prototype.getContext = () => new Proxy({},{get:()=>()=>{}});
   const el = id => w.document.getElementById(id);
@@ -195,6 +196,30 @@ async function run() {
   await a.saveBackupAs();
   assert(closed);
   assert.equal(a.state.settings.personal.backup,today);
+  const beforeBackup=await w.DB.getAllItems();
+  for(let i=0;i<4;i++) await w.DB.snapshot('day'+i);
+  assert.equal((await w.DB.snapshots()).length,3);
+  await w.DB.clearItems();
+  assert.equal((await w.DB.getAllItems()).length,0);
+  await w.DB.snapshot('day3',true);
+  assert.equal(JSON.stringify(await w.DB.getAllItems()),JSON.stringify(beforeBackup));
+  await assert.rejects(w.DB.snapshot('absent',true));
+  assert.equal((await w.DB.getAllItems()).length,beforeBackup.length);
+  const ingredient=a.makeItem({name:'鸡蛋',category:'蛋奶',quantity:5});
+  await w.DB.putItem(ingredient);
+  a.state.items=[ingredient];
+  a.prepareMeal({id:'egg',ingredients:['鸡蛋']});
+  el('meal-stock').querySelector('[data-use]').checked=true;
+  const amt=el('meal-stock').querySelector('[type=number]');
+  amt.value='8';
+  const meal={id:'qtytest',raw:'鸡蛋',date:today,foods:['鸡蛋']};
+  assert.equal(await a.saveMeal(meal),false);
+  assert(!(await w.DB.getAllNutrition()).some(n=>n.id===meal.id));
+  amt.value='2.5';
+  assert(await a.saveMeal(meal));
+  assert(await a.saveMeal(meal));
+  assert.equal((await w.DB.getAllItems()).find(i=>i.id===ingredient.id).quantity,2.5);
+  assert((await w.DB.getAllEvents()).some(e=>e.action==='做饭扣减' && e.qty===2.5));
   dom.window.close();
   console.log('家庭看板、库存与记餐、七日回顾、词典、图库、批量管理、撤销、购物入库和事务回滚通过');
 }

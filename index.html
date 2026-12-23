@@ -218,6 +218,8 @@
 
     <!-- 我的 -->
     <section id="view-me" class="view">
+      <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
+      <details class="xm-panel" id="stock-history"><summary>库存变动记录</summary><input id="history-query" type="search" placeholder="搜索物品或位置"><div id="history-list"></div></details>
       <div class="card-block">
         <h2>设置</h2>
         <label class="row">统一提前天数
@@ -256,6 +258,10 @@
         </details>
         <button id="gallery-check" class="block-btn">检查并修复图库</button>
         <p id="gallery-result" class="tip" role="status"></p>
+        <details id="auto-backup" class="xm-panel"><summary>本机自动备份</summary>
+          <p class="tip">数据变更后自动保存，保留最近 3 个备份日。清除浏览器数据会同时删除本机快照，请定期导出文件。</p>
+          <button class="mini" id="snapshot-now">立即备份</button>
+          <p id="snapshot-status" role="status"></p><div id="snapshot-list"></div></details>
         <p class="tip" id="backup-date"></p>
         <button class="block-btn" id="rollback-import" hidden>恢复导入前的数据</button>
         <button id="backup-as" class="block-btn" hidden>另存备份到本地或网盘同步目录</button>
@@ -302,6 +308,16 @@
     <button class="nav-btn" data-view="me"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0 M4 21v-2q0-5 8-5t8 5v2"/></svg>我的</button>
   </nav>
 
+  <div class="sheet" id="sheet-use" role="dialog" aria-labelledby="use-title">
+    <div class="sheet-head"><h2 id="use-title">快捷消耗</h2><button class="x" id="use-close" aria-label="关闭">✕</button></div>
+    <form id="use-form" class="sheet-body">
+      <div id="use-info" class="audit-row"></div>
+      <label>本次用量<input type="number" step="any" required id="use-qty"></label>
+      <p id="use-left" class="tip"></p>
+      <label id="use-meal-label"><input type="checkbox" id="use-meal"> 同时记入今天的加餐</label>
+      <button class="block-btn primary" type="submit">确认消耗</button>
+    </form>
+  </div>
   <div class="sheet" id="sheet-audit" role="dialog" aria-labelledby="audit-title">
     <div class="sheet-head"><h2 id="audit-title">空间盘点</h2><button class="x" id="audit-close" aria-label="退出盘点">✕</button></div>
     <div class="sheet-body" id="audit-body">
@@ -375,7 +391,13 @@
       </div>
       <div id="my-places"></div><button type="button" class="link-btn" id="remember-place">＋ 保存为常用位置</button>
       <datalist id="loc-list"></datalist>
-      <div class="two"><label>数量<input id="item-qty" type="number" min="0" step="0.5" value="1"></label><label>单位<select id="item-unit"></select></label></div>
+      <div class="two"><label>数量<input id="item-qty" type="number" min="0" step="any" value="1"></label><label>单位<select id="item-unit"></select></label></div>
+      <details class="xm-panel" id="pack-panel"><summary>整箱与单件 · 可选</summary>
+        <p class="tip">上方选择单件单位。按包装换算后，库存、单价和补货线都按单件记录。</p>
+        <div class="two"><label>外包装<select id="pack-kind"><option>箱</option><option>排</option><option>提</option><option>盒</option><option>袋</option><option>包</option></select></label><label>每包装几件<input id="pack-size" type="number" min="2" step="1"></label></div>
+        <div class="two"><label>整包数<input id="pack-full" type="number" min="0" step="1"></label><label>散件数<input id="pack-loose" type="number" min="0" step="any"></label></div>
+        <output id="pack-total"></output>
+      </details>
       <details id="item-history" class="xm-panel" hidden></details>
       <div id="item-suggestion" class="tip"></div>
       <details class="xm-panel item-extra"><summary>日期与提醒 · 选填</summary>

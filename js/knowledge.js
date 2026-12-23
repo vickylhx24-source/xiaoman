@@ -215,6 +215,14 @@ window.KB = (function () {
     }
   }
 
+  gallery.unshift(...[
+    ['王老吉',/王老吉|红罐凉茶|凉茶|wanglaoji/],
+    ['娃哈哈AD钙奶',/娃哈哈ad钙奶|ad钙奶|娃哈哈|wahaha/],
+    ['娃哈哈纯净水',/娃哈哈(?:饮用)?纯净水|娃哈哈水/],
+    ['娃哈哈营养快线',/娃哈哈营养快线|营养快线/]
+  ].map(([label,pattern],index)=>({
+    id:'drinks-'+index,sheet:'drinks',ext:'png',grid:2,index,label,pattern,category:'饮料',group:'常喝饮料'
+  })));
   const exactArt = new Map(gallery.map(a=>[a.label,a]));
   // 单字和宽泛名称只作整词匹配，避免“水”抢占“洗发水”等名称。
   const aliases = {

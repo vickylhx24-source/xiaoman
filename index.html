@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=24">
+  <link rel="stylesheet" href="./styles.css?v=26">
 </head>
 <body>
   <header class="appbar">
@@ -59,9 +59,10 @@
     <section id="view-items" class="view">
       <details class="xm-panel" id="space-map">
         <summary>我的空间 · 按房间查看</summary>
-        <img src="./assets/app/spaces.png" alt="客厅、卧室、厨房、阳台及卫生间布局" loading="lazy">
+        <button type="button" class="link-btn" id="map-zoom">放大插画</button> · 点柜子查看批次
+        <div class="map-scroll"><div id="home-map">        <img src="./assets/app/spaces.png" alt="客厅、卧室、厨房、阳台及卫生间布局" loading="lazy"></div></div>
         <div id="room-links"></div>
-        <div id="cabinet-stock"></div>
+
       </details>
       <div class="space-picker" id="space-filter"></div>
       <div class="filters">
@@ -287,9 +288,9 @@
           <button type="button" data-art="auto">自动匹配</button>
           <button type="button" id="art-photo" data-art="" hidden>用照片</button>
         </div>
+        <input id="art-search" type="search" placeholder="搜索名称、别名或分类" aria-label="搜索名称、别名或分类" autocomplete="off" enterkeyhint="search">
         <details id="art-picker">
           <summary>选择插画</summary>
-          <input id="art-search" type="search" placeholder="搜索名称、别名或分组" aria-label="搜索插画">
           <div id="art-grid"></div>
         </details>
       </div>
@@ -458,11 +459,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=24"></script>
-  <script src="./js/db.js?v=24"></script>
-  <script src="./js/recipes.js?v=24"></script>
-  <script src="./js/nutrition.js?v=24"></script>
-  <script src="./js/spaces.js?v=24"></script>
-  <script src="./js/app.js?v=24"></script>
+  <script src="./js/knowledge.js?v=26"></script>
+  <script src="./js/db.js?v=26"></script>
+  <script src="./js/recipes.js?v=26"></script>
+  <script src="./js/nutrition.js?v=26"></script>
+  <script src="./js/spaces.js?v=26"></script>
+  <script src="./js/app.js?v=26"></script>
 </body>
 </html>

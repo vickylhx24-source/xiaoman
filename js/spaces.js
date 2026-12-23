@@ -76,50 +76,41 @@ window.Spaces = (() => {
     return {room,unit,level,search:[room,label,location].join(' ')};
   }
 
-  function inventory(root,room,items,move) {
-    const expanded=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.key));
-    root.replaceChildren();
-    if (!room) return;
-    const groups=new Map();
-    for (const [unit,spec] of Object.entries(rooms[room]||{})) {
-      const levels=Array.isArray(spec)?spec:tiers(spec);
-      groups.set(unit,new Map(levels.map(l=>[l,[]])));
-    }
-    for (const item of items) {
-      const info=describe(item.location);
-      if ((info.room||'其他位置')!==room) continue;
-      const key=info.unit||'自定义及未分柜';
-      if (!groups.has(key)) groups.set(key,new Map());
-      const group=groups.get(key);
-      const label=info.level||(!info.unit ? item.location||'未填位置' :
-        item.location===path(room,info.unit) ? (group.size?'未分层':'库存') : item.location);
-      if (!group.has(label)) group.set(label,[]);
-      group.get(label).push(item);
-    }
-    const node=(parent,tag,text)=>{
-      const el=document.createElement(tag);
-      el.textContent=text;
-      parent.append(el);
-      return el;
+  // 插画原图上的矩形坐标，按百分比随图片缩放。
+  function bindMap(root,select) {
+    const zones={
+      客厅:[
+        ['木质置物架',103,190,193,445],['冰箱-冷藏室',193,162,291,310],
+        ['冰箱-门架',291,153,359,310],['冰箱-变温室',193,310,296,349],
+        ['冰箱-冷冻室',193,349,296,450],['零食柜',296,310,366,445],
+        ['茶几',366,382,546,462],['鞋柜顶收纳筐',645,168,760,222],
+        ['鞋柜',645,222,760,382],['鞋柜下钢架',645,382,760,450],
+        ['入户门挂钩',760,188,878,450],['钢制置物架',878,181,1008,450]],
+      卧室:[
+        ['一号衣柜',16,562,200,832],['二号衣柜',200,562,340,832],
+        ['梳妆台',340,550,540,742],['马卡龙柜',340,742,540,845],
+        ['床头',540,635,834,825],['储物架',834,564,1010,836]],
+      厨房:[
+        ['储物柜',165,917,327,1210],['储物柜',327,936,377,1110,'侧面挂钩'],
+        ['操作台',377,985,564,1210],['水池下置物架',564,1065,811,1210],
+        ['壁挂调味盒',819,915,993,1015],['调味架',819,1015,993,1082],
+        ['操作台',812,1082,1010,1210]],
+      阳台:[['晾衣架',25,1266,465,1379],['洗衣机',279,1379,395,1496],['地面',35,1379,279,1496]],
+      卫生间:[['洗漱台',505,1280,627,1498],['毛巾架',627,1280,739,1410],
+        ['洗漱收纳篮',739,1368,855,1489],['飘窗',855,1270,1012,1495]]
     };
-    node(root,'p',room+' · 在库批次，点开查看各层');
-    for (const [unit,levels] of groups) {
-      const box=node(root,'details','');
-      box.dataset.key=room+'-'+unit;
-      box.open=expanded.has(box.dataset.key);
-      const count=[...levels.values()].reduce((n,rows)=>n+rows.length,0);
-      const heading=node(box,'summary',names[unit]||unit);
-      node(heading,'span',count+' 批');
-      if (!levels.size) node(box,'small','暂无库存');
-      for (const [label,rows] of levels) {
-        node(box,'small',label+(rows.length?'':' · 空'));
-        for (const it of rows) {
-          const row=node(box,'div','');
-          node(row,'span',it.name+' × '+it.quantity+(it.unit||'')+(it.openDate?' · 已开封':''));
-          node(row,'button','移动').onclick=()=>move(it.id);
-        }
+    for(const [room,areas] of Object.entries(zones)){
+      for(const [unit,x,y,right,bottom,level] of areas){
+        const value=path(room,unit,level);
+        const button=document.createElement('button');
+        button.type='button';
+        button.title=value;
+        button.setAttribute('aria-label',value);
+        button.style.cssText='left:'+x/10.24+'%;top:'+y/15.36+'%;width:'+(right-x)/10.24+'%;height:'+(bottom-y)/15.36+'%';
+        button.onclick=()=>select(value);
+        root.append(button);
       }
     }
   }
-  return {picker,roomOf,rooms,describe,inventory};
+  return {picker,roomOf,rooms,describe,bindMap};
 })();

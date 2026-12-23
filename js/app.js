@@ -92,7 +92,8 @@
       tile.width=tile.height=144;
       const ctx=tile.getContext('2d');
       if(!ctx) return;
-      const w=img.naturalWidth/5,h=img.naturalHeight/5;
+      const grid=Number(img.dataset.grid)||5;
+      const w=img.naturalWidth/grid,h=img.naturalHeight/grid;
       ctx.drawImage(img,-parseFloat(img.style.left)*w/100,-parseFloat(img.style.top)*h/100,w,h,0,0,144,144);
       tile.setAttribute('role','img');tile.setAttribute('aria-label',img.alt);
       img.replaceWith(tile);
@@ -198,6 +199,11 @@
       renderItems();
     }
     syncFilter = Spaces.picker($('space-filter'),filterSpace);
+    Spaces.bindMap($('home-map'),jumpToSpace);
+    $('map-zoom').onclick=()=>{
+      const large=$('home-map').classList.toggle('large');
+      $('map-zoom').textContent=large?'缩小插画':'放大插画';
+    };
     $('filter-location').onchange = ()=>{ spacePath=''; syncFilter(); renderItems(); };
     $('remember-place').onclick=async()=>{
       const value=$('item-loc').value.trim();
@@ -210,12 +216,19 @@
       buildLocationSelect();
       toast('已保存常用位置');
     };
-    $('art-search').addEventListener('input', renderGallery);
+    const searchArt=()=>{
+      if (!$('art-picker').open) $('art-picker').open=true;
+      else renderGallery();
+    };
+    $('art-search').addEventListener('focus',searchArt);
+    $('art-search').addEventListener('input',searchArt);
+    $('art-search').addEventListener('click',()=>{ $('art-picker').open=true; });
     $('art-search').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
     $('art-picker').addEventListener('toggle', () => { if ($('art-picker').open) renderGallery(); });
     $('art-controls').addEventListener('click', e => {
       const button = e.target.closest('[data-art]');
       if (!button) return;
+      $('art-search').value='';
       $('item-form').dataset.art = button.dataset.art;
       $('item-form').dataset.artChosen = '1';
       $('art-picker').open = false;
@@ -865,6 +878,18 @@
     };
     showSheet('sheet-move',true);
   }
+  function jumpToSpace(value) {
+    const f=state.filter;
+    f.cat=f.member=$('filter-cat').value=$('filter-member').value='全部';
+    f.q=$('search-q').value='';
+    f.status=$('filter-location').value='';
+    buildStatusChips();
+    spacePath=value;
+    syncFilter(value==='其他位置'?'':value);
+    $('space-map').open=false;
+    renderItems();
+    $('space-map').scrollIntoView({block:'start'});
+  }
   function renderItems() {
     const f = state.filter;
     const pick = $('filter-location'), place = pick.value;
@@ -876,17 +901,12 @@
     let activeRoom=Spaces.roomOf(spacePath)||spacePath;
     const other=stock.some(i=>!Spaces.roomOf(i.location))?['其他位置']:[];
     if (activeRoom==='其他位置' && !other.length) spacePath=activeRoom='';
-    Spaces.inventory($('cabinet-stock'),activeRoom,stock,openMove);
+
     $('room-links').replaceChildren(...[...rooms,...other,''].map(room=>{
       const button=document.createElement('button');
       button.setAttribute('aria-pressed',String(activeRoom===room));
       button.textContent=room ? room+' '+stock.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room).length : '全部空间';
-      button.onclick=()=>{
-        spacePath=room;
-        syncFilter(room==='其他位置'?'':room);
-        $('filter-location').value='';
-        renderItems();
-      };
+      button.onclick=()=>jumpToSpace(room);
       return button;
     }));
     let list = state.items.filter(i=>!pick.value || i.location===pick.value);
@@ -1110,17 +1130,18 @@
     const art = artById.get(id) || KB.itemIllustration(name);
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
-    const file = art?.recipeSheet ? 'recipes/dish-'+art.recipeSheet+'.webp' : 'items/'+art?.sheet+'.webp';
+    const file = art?.recipeSheet ? 'recipes/dish-'+art.recipeSheet+'.webp' : 'items/'+art?.sheet+'.'+(art?.ext||'webp');
     if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'webp')+'" alt="'+escapeHtml(art.label)+'">';
     if (!art?.sheet && !art?.recipeSheet) return categoryArt(art?.label || category, 'thumb');
-    const row = Math.floor(art.index / 5);
+    const grid=art.grid||5;
+    const row = Math.floor(art.index / grid);
     const offset = {
       veg: [3,28,53,76,100], fruit: [2,27,52,76,100], care: [2,29,54,78,100],
       tools: [3,29,54,78,100], protein: [0,25,50,75,100], wardrobe: [0,26,52,76,100]
     };
-    const x = (art.index % 5) * 25;
-    const y = (offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
-    return '<span class="category-art thumb"><span class="sprite-window" data-label="'+escapeHtml(art.label)+'"><img class="item-sprite" loading="'+(lazy?'lazy':'eager')+'" alt="'+escapeHtml(art.label)+'" src="./assets/'+file+'" style="left:-'+(4*x)+'%;top:-'+(4*y)+'%"></span></span>';
+    const x = (art.index % grid) * 100;
+    const y = grid===2 ? row*100 : 4*(offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
+    return '<span class="category-art thumb"><span class="sprite-window" data-label="'+escapeHtml(art.label)+'"><img class="item-sprite" loading="'+(lazy?'lazy':'eager')+'" alt="'+escapeHtml(art.label)+'" src="./assets/'+file+'" data-grid="'+grid+'" style="width:'+grid*100+'%;height:'+grid*100+'%;left:-'+x+'%;top:-'+y+'%"></span></span>';
   }
 
   function pictureKey(kind, name) {
@@ -1151,11 +1172,11 @@
   }
 
   function renderGallery() {
-    const q = $('art-search').value.trim().toLowerCase();
+    const q = $('art-search').value.toLowerCase().replace(/\s+/g,'');
     const matched = q && KB.itemIllustration(q);
     let html = '', group = '';
     for (const art of illustrations) {
-      if (q && matched!==art && ![art.label, art.group, art.pattern?.source || ''].some(t => t.toLowerCase().includes(q))) continue;
+      if (q && matched!==art && ![art.label, art.group, art.category || '', art.pattern?.source || ''].some(t => t.toLowerCase().includes(q))) continue;
       if (group !== art.group) {
         group = art.group;
         html += '<strong>' + group + '</strong>';

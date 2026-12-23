@@ -1,9 +1,10 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v25';
+const CACHE = 'item-keeper-v26';
 const ASSETS = [
-  './js/spaces.js?v=24', './assets/app/spaces.png',
-  './', './index.html', './styles.css?v=24',
-  './js/app.js?v=24', './js/db.js?v=24', './js/knowledge.js?v=24', './js/recipes.js?v=24', './js/nutrition.js?v=24',
+  './assets/items/drinks.png',
+  './js/spaces.js?v=26', './assets/app/spaces.png',
+  './', './index.html', './styles.css?v=26',
+  './js/app.js?v=26', './js/db.js?v=26', './js/knowledge.js?v=26', './js/recipes.js?v=26', './js/nutrition.js?v=26',
   './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
    './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.webp', './assets/app/basket.webp', './assets/app/categories.webp', './assets/items/daily.webp', './assets/items/wardrobe.webp',
   './assets/items/veg.webp', './assets/items/fruit.webp', './assets/items/protein.webp', './assets/items/pantry.webp', './assets/items/care.webp', './assets/items/home.webp', './assets/items/tools.webp', './assets/recipes/dishes.webp',

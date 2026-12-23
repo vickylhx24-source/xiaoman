@@ -199,15 +199,29 @@ window.Spaces = (() => {
     调味架:[866,1018,946,1069,[866,946,[1018,1042,1069]]],
     壁挂调味盒:[857,952,950,1009,[857,950,[952,983]],[857,904,[983,1009],1],[904,950,[983,1009],2]]
   };
-  function cabinet(root,selection,items,status,choose) {
+  function previews(button,rows,thumbnail,limit) {
+    if (!rows.length || !thumbnail) return;
+    const strip=document.createElement('i');
+    strip.className='tier-art';
+    strip.setAttribute('aria-hidden','true');
+    strip.innerHTML=rows.slice(0,limit).map(thumbnail).join('');
+    if (rows.length>limit) {
+      const extra=document.createElement('b');
+      extra.textContent='+'+(rows.length-limit);
+      strip.append(extra);
+    }
+    button.append(strip);
+    button.setAttribute('aria-label',button.getAttribute('aria-label')+'，'+rows.slice(0,limit).map(i=>i.name).join('、'));
+  }
+  function cabinet(root,selection,items,status,choose,thumbnail) {
     const {unit,base,levels}=describe(selection);
     const spec=cabinets[unit];
-    root.querySelector('#bed-note').hidden=unit!=='床头';
+    root.querySelector('#bed-note, #move-bed-note').hidden=unit!=='床头';
     root.hidden=!spec;
     if (!spec) { root.open=false; return; }
     const [x,y,r,b,...columns]=spec, w=r-x,h=b-y;
     const rows=items.filter(it=>matches(it.location,base));
-    const map=root.querySelector('#cabinet-map');
+    const map=root.querySelector('#cabinet-map, #move-cabinet-map');
     map.replaceChildren();
     map.classList.toggle('headboard',unit==='床头');
     map.style.aspectRatio=w+' / '+h;
@@ -215,7 +229,7 @@ window.Spaces = (() => {
     map.style.backgroundSize=102400/w+'% '+153600/h+'%';
     map.style.backgroundPosition=100*x/(1024-w)+'% '+100*y/(1536-h)+'%';
     root.querySelector('summary').textContent=(names[unit]||unit)+' · '+rows.length+' 批';
-    const actions=root.querySelector('#cabinet-actions');
+    const actions=root.querySelector('#cabinet-actions, #move-cabinet-actions');
     actions.replaceChildren();
     for (const [key,label] of [['','全柜'],['expiring','临期'],['expired','已过期'],['unset','未分层']]) {
       const n=rows.filter(i=>!key || (key==='unset'?!describe(i.location).level:status(i).primary===key)).length;
@@ -228,7 +242,8 @@ window.Spaces = (() => {
     for (const [left,right,edges,start=0,step=1] of columns) {
       edges.slice(1).forEach((end,i)=>{
         const label=levels[start+i*step],value=base+'-'+label;
-        const flags=rows.filter(it=>it.location===value).map(it=>status(it).primary);
+        const batch=rows.filter(it=>it.location===value);
+        const flags=batch.map(it=>status(it).primary);
         const btn=document.createElement('button');
         btn.title=value;
         btn.setAttribute('aria-pressed',String(selection===value));
@@ -237,14 +252,16 @@ window.Spaces = (() => {
         btn.style.cssText='left:'+100*(left-x)/w+'%;width:'+100*(right-left)/w+'%;top:'+100*(edges[i]-y)/h+'%;height:'+100*(end-edges[i])/h+'%';
         const tag=document.createElement('span');
         tag.textContent=(label.split('（')[0].replace('第','').replace('层','').replace('侧','').replace('格',''))+' · '+flags.length;
+        btn.type='button';
         btn.append(tag);
+        previews(btn,batch,thumbnail,Math.min(360/w,470/h)*(right-left)<135?1:3);
         btn.onclick=()=>choose(value);
         map.append(btn);
       });
     }
   }
-  function fridge(root,items,status,choose,selected) {
-    const actions=root.querySelector('#fridge-actions');
+  function fridge(root,items,status,choose,selected,thumbnail) {
+    const actions=root.querySelector('#fridge-actions, #move-fridge-actions');
     const stock=items.filter(i=>i.location?.startsWith('冰箱-'));
     const groups=new Map();
     const totals={expired:0,expiring:0};
@@ -254,14 +271,14 @@ window.Spaces = (() => {
       if (!groups.has(key)) groups.set(key,[]);
       const flag=status(item).primary;
       if (Object.hasOwn(totals,flag)) totals[flag]++;
-      groups.get(key).push(flag);
+      groups.get(key).push(item);
     }
     const make=(label,action)=>{
       const b=document.createElement('button');
       b.type='button'; b.textContent=label; b.onclick=action;
       return b;
     };
-    root.querySelector('#fridge-total').textContent=stock.length+' 批'+
+    root.querySelector('#fridge-total, #move-fridge-total').textContent=stock.length+' 批'+
       (totals.expired?' · 已过期 '+totals.expired:'')+(totals.expiring?' · 临期 '+totals.expiring:'');
     actions.replaceChildren();
     for (const [type,label] of [['','全部'],['expiring','临期'],['expired','已过期']]) {
@@ -270,9 +287,9 @@ window.Spaces = (() => {
       b.disabled=!n && !!type;
       actions.append(b);
     }
-    const map=root.querySelector('#fridge-map');
+    const map=root.querySelector('#fridge-map, #move-fridge-map');
     map.querySelectorAll('.fridge-tier').forEach(b=>b.remove());
-    const unset=root.querySelector('#fridge-unset');
+    const unset=root.querySelector('#fridge-unset, #move-fridge-unset');
     unset.replaceChildren();
     for(const [unit,x,w,edges] of [
       ['冷藏室',5,53,[7,22,33,47]],['门架',59,36,[6,20,33,47]],
@@ -283,7 +300,8 @@ window.Spaces = (() => {
         const value=base+'-第'+(i+1)+'层';
         const rows=groups.get(value)||[];
         const label=unit==='变温室'?unit:unit+' '+(i+1);
-        const flag=rows.includes('expired')?'expired':rows.includes('expiring')?'expiring':'';
+        const flags=rows.map(it=>status(it).primary);
+        const flag=flags.includes('expired')?'expired':flags.includes('expiring')?'expiring':'';
         const b=make('',()=>choose(value));
         b.className='fridge-tier '+flag;
         b.style.cssText='left:'+x+'%;width:'+w+'%;top:'+edges[i]+'%;height:'+(edges[i+1]-edges[i])+'%';
@@ -293,6 +311,7 @@ window.Spaces = (() => {
         const tag=document.createElement('span');
         tag.textContent=label+' · '+rows.length;
         b.append(tag);
+        previews(b,rows,thumbnail,unit==='门架'?2:3);
         map.append(b);
       }
       const count=groups.get(base)?.length;

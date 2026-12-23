@@ -217,7 +217,7 @@
       setLocation(e.target.value);
       e.target.selectedIndex = 0;
     };
-    $('item-loc').oninput = () => { syncEntry($('item-loc').value); $('item-form').dataset.locationLocked = '1'; };
+    $('item-loc').oninput = () => { $('place-hint').hidden=true; syncEntry($('item-loc').value); $('item-form').dataset.locationLocked = '1'; };
     syncEntry = Spaces.picker($('space-entry'), value=>{
       $('item-form').dataset.locationLocked='1';
       setLocation(value);
@@ -512,7 +512,17 @@
     $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
   }
   let syncEntry, syncFilter, spacePath='', unassigned=false;
+  const placeKey=it=>JSON.stringify([it.category,it.name.trim().toLowerCase()]);
+  async function commitLocation(changes,item) {
+    const personal=state.settings.personal;
+    const lastPlaces={...personal.lastPlaces};
+    if (item.location) lastPlaces[placeKey(item)]=item.location;
+    else delete lastPlaces[placeKey(item)];
+    await DB.commit([...changes,{store:'settings',put:{key:'personal',value:{...personal,lastPlaces}}}]);
+    personal.lastPlaces=lastPlaces;
+  }
   function setLocation(value) {
+    $('place-hint').hidden=true;
     $('item-loc').value = value || '';
     syncEntry?.(value || '');
   }
@@ -573,7 +583,10 @@
       const loc = KB.itemIllustration(name)?.label === '茶叶' ? '厨房-储物柜' : /被子|床单|枕头/.test(name) ? '卧室-二号衣柜' :
         /洗洁精|抹布|百洁布/.test(name) ? '厨房-杂物架' :
         /抽纸|卫生纸|纸巾|手帕纸|电池/.test(name) ? '客厅-储物架' : '';
-      setLocation(previous?.location || (!form.dataset.categoryLocked && loc) || cat.loc);
+      const saved=state.settings.personal.lastPlaces?.[placeKey({name,category:cat.id})] || previous?.location;
+      setLocation(saved || (!form.dataset.categoryLocked && loc) || cat.loc);
+      $('place-hint').hidden=!saved;
+      if (saved) $('place-hint').textContent='已沿用上次位置 · '+saved;
     }
     $('item-suggestion').textContent = cat.shelf ? '未填到期日和开封日期时，按分类估算 '+cat.shelf+' 天，可在下方修改。' : '';
   }
@@ -876,12 +889,13 @@
     if (state.editingId) {
       const old = state.items.find(x => x.id === state.editingId);
       const updated = {...old,...data,updatedAt:Date.now()};
-      await DB.putItem(updated);
-      offerItemUndo(old,updated);
+      const before=state.settings.personal.lastPlaces?.[placeKey(updated)];
+      await commitLocation([{store:"items",put:updated}],updated);
+      offerItemUndo(old,updated,null,before);
       toast('已更新');
     } else {
       const it = makeItem(data);
-      await DB.putItem(it);
+      await commitLocation([{store:"items",put:it}],it);
       toast('已添加');
     }
     if (f.dataset.artChosen) await rememberPicture('item', data.name, data.art);
@@ -927,6 +941,37 @@
     $('move-opening').hidden=!!item.openDate;
     $('move-picker').replaceChildren();
     const sync=Spaces.picker($('move-picker'),v=>target.value=v);
+    const visual=$('move-visual'), home=$('move-home'), back=$('move-back');
+    const cabinet=$('move-cabinet'), fridge=$('move-fridge');
+    function resetMap() {
+      home.hidden=false;
+      back.hidden=cabinet.hidden=fridge.hidden=true;
+    }
+    function selectDestination(value) {
+      target.value=value;
+      sync(value);
+      visual.open=false;
+      resetMap();
+      target.scrollIntoView({block:'center'});
+    }
+    visual.open=false;
+    resetMap();
+    back.onclick=resetMap;
+    home.querySelectorAll('button').forEach(b=>b.remove());
+    Spaces.bindMap(home,value=>{
+      const info=Spaces.describe(value);
+      if (!info.levels.length || info.level) return selectDestination(value);
+      home.hidden=true;
+      back.hidden=false;
+      if(value.startsWith('冰箱-')) {
+        fridge.hidden=false;
+        Spaces.fridge(fridge,[],statusOf,selectDestination,target.value);
+      } else {
+        Spaces.cabinet(cabinet,value,[],statusOf,selectDestination);
+        if (cabinet.hidden) return selectDestination(value);
+      }
+      visual.scrollIntoView({block:'nearest'});
+    });
     target.oninput=()=>sync(target.value);
     $('move-close').onclick=()=>showSheet('sheet-move',false);
     form.onsubmit=async e=>{
@@ -945,7 +990,7 @@
       ];
       submit.disabled=true;
       try {
-        await DB.commit(changes);
+        await commitLocation(changes,moved);
         state.items=await DB.getAllItems();
         showSheet('sheet-move',false);
         markCalDirty();
@@ -982,9 +1027,10 @@
     const matchText=i=>[i.name,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase());
     const targets=f.q ? stock.filter(matchText) : stock;
     const selectTier=(value,status,missing)=>jumpToSpace(value,true,status,missing);
-    Spaces.cabinet($('cabinet'),spacePath,targets,statusOf,selectTier);
+    const thumbnail=it=>itemThumbnail(it.name,it.category,it.art,true);
+    Spaces.cabinet($('cabinet'),spacePath,targets,statusOf,selectTier,thumbnail);
     $('fridge').hidden=!$('cabinet').hidden;
-    Spaces.fridge($('fridge'),targets,statusOf,selectTier,spacePath);
+    Spaces.fridge($('fridge'),targets,statusOf,selectTier,spacePath,thumbnail);
     $('fridge-filter').hidden=spacePath!=='冰箱';
     $('fridge-filter').textContent='当前范围 · 整台冰箱';
     $('fridge-help').textContent=(f.q?'搜索“'+f.q+'” · ':'')+'点层板查看批次 · 橙色临期，红色已过期';
@@ -3176,7 +3222,7 @@
     else if (view === 'view-recipes') renderRecipes();
     else renderNutrition();
   }
-  function offerItemUndo(old,updated,eventId) {
+  function offerItemUndo(old,updated,eventId,before) {
     const button=$('undo-delete');
     clearTimeout(undoTimer);
     button.hidden=false;
@@ -3185,7 +3231,11 @@
       button.hidden=true;
       const current=(await DB.getAllItems()).find(i=>i.id===old.id);
       if(!current || JSON.stringify(current)!==JSON.stringify(updated)) return toast('该物品已再次变动，无法撤销');
-      await DB.commit([{store:'items',put:old},...(eventId?[{store:'events',remove:eventId}]:[])]);
+      const changes=[{store:'items',put:old}];
+      if (eventId) changes.push({store:'events',remove:eventId});
+      if (!eventId && state.settings.personal.lastPlaces?.[placeKey(updated)]===(updated.location||undefined)) {
+        await commitLocation(changes,{...updated,location:before});
+      } else await DB.commit(changes);
       state.items=await DB.getAllItems();state.events=await DB.getAllEvents();
       markCalDirty();showView(document.querySelector('.view.active').id.slice(5));
       toast('已恢复');

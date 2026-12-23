@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=30">
+  <link rel="stylesheet" href="./styles.css?v=31">
 </head>
 <body>
   <header class="appbar">
@@ -78,7 +78,7 @@
       </details>
       <details id="fridge" class="xm-panel">
         <summary>冰箱分层图 <span id="fridge-total"></span></summary>
-        <p id="fridge-help">点层板查看批次 · 橙色临期，红色已过期</p>
+        <p id="fridge-help">点层板查看批次，数字旁的小图代表实际库存。橙色临期，红色已过期。</p>
         <div id="fridge-map">
           <img src="./assets/app/fridge.webp" alt="冷藏室、门架、变温室和冷冻室" loading="lazy" width="768" height="1152">
           <div id="fridge-actions"></div>
@@ -301,6 +301,13 @@
     <form id="move-form" class="sheet-body">
       <p id="move-from"></p>
       <label>移动数量<input id="move-qty" type="number" step="any" required></label>
+      <details id="move-visual">
+        <summary>从插画选择目的地</summary>
+        <button type="button" id="move-back" hidden>← 重选柜体</button>
+        <div id="move-home"><img src="./assets/app/spaces.png" loading="lazy" alt="点击目标柜体"></div>
+        <section id="move-cabinet" hidden><summary hidden></summary><p id="move-bed-note" hidden></p><div id="move-cabinet-actions" hidden></div><div id="move-cabinet-map"></div></section>
+        <section id="move-fridge" hidden><span id="move-fridge-total" hidden></span><div id="move-fridge-actions" hidden></div><div id="move-fridge-map"><img src="./assets/app/fridge.webp" loading="lazy" alt="选择冰箱层板"></div><div id="move-fridge-unset" hidden></div></section>
+      </details>
       <div id="move-picker" class="space-picker"></div>
       <label>移到 · 可自定义<input id="move-to" list="loc-list" required></label>
       <label id="move-opening"><input id="move-open" type="checkbox"> 今天开封移出的物品</label>
@@ -329,6 +336,7 @@
       <div class="space-picker" id="space-entry"></div>
       <small>从上往下选层，开放顶层算第 1 层</small>
       <div class="location-row">
+        <small id="place-hint" class="tip" hidden></small>
         <label for="item-loc">自定义位置 · 可直接修改<input id="item-loc" type="text" placeholder="如卧室-床头柜-第2层" autocomplete="off"></label>
         <select id="loc-choice" aria-label="选择常用位置"></select>
       </div>
@@ -490,11 +498,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=30"></script>
-  <script src="./js/db.js?v=30"></script>
-  <script src="./js/recipes.js?v=30"></script>
-  <script src="./js/nutrition.js?v=30"></script>
-  <script src="./js/spaces.js?v=30"></script>
-  <script src="./js/app.js?v=30"></script>
+  <script src="./js/knowledge.js?v=31"></script>
+  <script src="./js/db.js?v=31"></script>
+  <script src="./js/recipes.js?v=31"></script>
+  <script src="./js/nutrition.js?v=31"></script>
+  <script src="./js/spaces.js?v=31"></script>
+  <script src="./js/app.js?v=31"></script>
 </body>
 </html>

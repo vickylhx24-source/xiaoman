@@ -73,7 +73,7 @@ window.Spaces = (() => {
     const spec=rooms[room]?.[unit];
     const levels=Array.isArray(spec)?spec:tiers(spec||0);
     const level=levels.find(l=>path(room,unit,l)===location);
-    return {room,unit,level,search:[room,label,location].join(' ')};
+    return {room,unit,level,levels,base:path(room,unit),search:[room,label,location].join(' ')};
   }
 
   // 插画原图上的矩形坐标，按百分比随图片缩放。
@@ -112,5 +112,69 @@ window.Spaces = (() => {
       }
     }
   }
-  return {picker,roomOf,rooms,describe,bindMap};
+  function matches(location,query) {
+    return location===query || location?.startsWith(query+'-');
+  }
+
+  function markMap(root,items,query) {
+    const zones=Array.from(root.querySelectorAll('button'));
+    const counts=new Map();
+    let mapped=0;
+    for (const item of items) {
+      // 侧面挂钩优先于整个储物柜，同一批只计一次。
+      const zone=zones.filter(b=>matches(item.location,b.title))
+        .sort((a,b)=>b.title.length-a.title.length)[0];
+      if (!zone) continue;
+      counts.set(zone,(counts.get(zone)||0)+1);
+      mapped++;
+    }
+    for (const button of zones) {
+      const n=counts.get(button)||0;
+      button.textContent='';
+      button.classList.toggle('located',!!query && n>0);
+      button.setAttribute('aria-label',button.title+'，'+n+' 批');
+      if (n) {
+        const badge=document.createElement('span');
+        badge.textContent=n;
+        button.append(badge);
+      }
+    }
+    return mapped;
+  }
+
+  function shelves(root,selection,stock,choose,add,unassigned) {
+    const previous=root.dataset.base;
+    const scroll=root.firstChild?.scrollLeft||0;
+    root.replaceChildren();
+    const {unit,base,levels}=describe(selection);
+    if (!unit) return;
+    root.dataset.base=base;
+    const strip=document.createElement('div');
+    root.append(strip);
+    const rows=stock.filter(i=>matches(i.location,base));
+    const chip=(label,value,count,missing=false)=>{
+      const button=document.createElement('button');
+      button.textContent=label+' · '+count;
+      button.setAttribute('aria-pressed',String(selection===value && missing===unassigned));
+      button.onclick=()=>choose(value,missing);
+      strip.append(button);
+    };
+    chip('全柜',base,rows.length);
+    for (const level of levels) {
+      const value=base+'-'+level;
+      chip(level,value,rows.filter(i=>matches(i.location,value)).length);
+    }
+    const missing=rows.filter(i=>!describe(i.location).level).length;
+    if (levels.length && (missing || unassigned)) chip('未分层',base,missing,true);
+    const action=document.createElement('button');
+    action.textContent='＋ 在此添加';
+    action.onclick=()=>add(selection);
+    root.append(action);
+    if (previous===base) strip.scrollLeft=scroll;
+    const current=strip.querySelector('[aria-pressed=true]');
+    if (current && (current.offsetLeft<strip.scrollLeft ||
+      current.offsetLeft+current.offsetWidth>strip.scrollLeft+strip.clientWidth))
+      strip.scrollLeft=current.offsetLeft-8;
+  }
+  return {picker,roomOf,rooms,describe,bindMap,markMap,shelves,matches};
 })();

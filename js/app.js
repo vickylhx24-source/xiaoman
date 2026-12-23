@@ -194,17 +194,24 @@
       setLocation(value);
     });
     function filterSpace(value) {
+      unassigned=false;
       spacePath=value;
       $('filter-location').value='';
       renderItems();
     }
     syncFilter = Spaces.picker($('space-filter'),filterSpace);
-    Spaces.bindMap($('home-map'),jumpToSpace);
+    $('find-map').onclick=()=>{
+      $('space-map').open=true;
+      $('home-map').classList.remove('large');
+      $('map-zoom').textContent='放大插画';
+      $('space-map').scrollIntoView({block:'start'});
+    };
+    Spaces.bindMap($('home-map'),value=>jumpToSpace(value,true));
     $('map-zoom').onclick=()=>{
       const large=$('home-map').classList.toggle('large');
       $('map-zoom').textContent=large?'缩小插画':'放大插画';
     };
-    $('filter-location').onchange = ()=>{ spacePath=''; syncFilter(); renderItems(); };
+    $('filter-location').onchange = ()=>{ spacePath=''; unassigned=false; syncFilter(); renderItems(); };
     $('remember-place').onclick=async()=>{
       const value=$('item-loc').value.trim();
       if (!value) return toast('请先输入位置');
@@ -433,7 +440,7 @@
   function buildCatSelect() {
     $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
   }
-  let syncEntry, syncFilter, spacePath='';
+  let syncEntry, syncFilter, spacePath='', unassigned=false;
   function setLocation(value) {
     $('item-loc').value = value || '';
     syncEntry?.(value || '');
@@ -541,7 +548,7 @@
     state.filter.cat = state.filter.member = '全部';
     state.filter.q = $('search-q').value = '';
     $('filter-location').value = '';
-    spacePath=''; syncFilter();
+    spacePath=''; unassigned=false; syncFilter();
     $('filter-cat').value = $('filter-member').value = '全部';
     state.filter.status = (status === 'total' || status === '') ? '' : status;
     showView('items');
@@ -878,12 +885,13 @@
     };
     showSheet('sheet-move',true);
   }
-  function jumpToSpace(value) {
+  function jumpToSpace(value,keepSearch=false) {
     const f=state.filter;
     f.cat=f.member=$('filter-cat').value=$('filter-member').value='全部';
-    f.q=$('search-q').value='';
+    if (!keepSearch) f.q=$('search-q').value='';
     f.status=$('filter-location').value='';
     buildStatusChips();
+    unassigned=false;
     spacePath=value;
     syncFilter(value==='其他位置'?'':value);
     $('space-map').open=false;
@@ -898,6 +906,23 @@
     if (places.includes(place)) pick.value = place;
     const rooms=Object.keys(Spaces.rooms);
     const stock=state.items.filter(i=>i.quantity>0);
+    const matchText=i=>[i.name,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase());
+    const targets=f.q ? stock.filter(matchText) : stock;
+    const mapped=Spaces.markMap($('home-map'),targets,f.q);
+    $('find-map').hidden=!f.q;
+    $('find-map').textContent='图上查找 · '+mapped+' 批已定位';
+    $('map-caption').textContent=(f.q?'“'+f.q+'” · ':'')+'图中数字为在库批次'+
+      (targets.length>mapped?' · '+(targets.length-mapped)+' 批未标在图上':'');
+    Spaces.shelves($('shelf-nav'),spacePath,targets,(value,missing)=>{
+      unassigned=missing;
+      syncFilter(value);
+      spacePath=value;
+      renderItems();
+    },value=>{
+      openItemSheet(null);
+      $('item-form').dataset.locationLocked='1';
+      setLocation(value);
+    },unassigned);
     let activeRoom=Spaces.roomOf(spacePath)||spacePath;
     const other=stock.some(i=>!Spaces.roomOf(i.location))?['其他位置']:[];
     if (activeRoom==='其他位置' && !other.length) spacePath=activeRoom='';
@@ -905,18 +930,19 @@
     $('room-links').replaceChildren(...[...rooms,...other,''].map(room=>{
       const button=document.createElement('button');
       button.setAttribute('aria-pressed',String(activeRoom===room));
-      button.textContent=room ? room+' '+stock.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room).length : '全部空间';
-      button.onclick=()=>jumpToSpace(room);
+      button.textContent=room ? room+' '+targets.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room).length : '全部空间';
+      button.onclick=()=>jumpToSpace(room,!!room);
       return button;
     }));
     let list = state.items.filter(i=>!pick.value || i.location===pick.value);
     if (spacePath==='其他位置') list=list.filter(i=>!Spaces.roomOf(i.location));
     else if (spacePath) list=list.filter(i=>rooms.includes(spacePath)
       ? Spaces.roomOf(i.location)===spacePath
-      : i.location===spacePath || i.location?.startsWith(spacePath+'-'));
+      : Spaces.matches(i.location,spacePath));
+    if (unassigned) list=list.filter(i=>!Spaces.describe(i.location).level);
     if (f.cat !== '全部') list = list.filter(i => i.category === f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
-    if (f.q) list = list.filter(i => [i.name,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase()));
+    if (f.q) list = list.filter(matchText);
     if (f.status === 'expired') list = list.filter(i => statusOf(i).expired);
     else if (f.status === 'expiring') list = list.filter(i => statusOf(i).expiring);
     else if (f.status === 'low') list = list.filter(i => statusOf(i).stockLow);

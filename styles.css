@@ -549,3 +549,11 @@ body:has(.sheet.show) { overflow:hidden; }
 #room-links button[aria-pressed=true]{background:#315c45;color:white}
 #move-form input[type=checkbox]{width:auto;vertical-align:middle}
 #move-form p{font-size:14px;overflow-wrap:anywhere}
+
+#map-caption{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#home-map button span{position:absolute;top:0;right:0;background:#175b43;color:white;border:1px solid white;border-radius:12px;font:bold 11px/16px sans-serif;min-width:16px;padding:0 2px;pointer-events:none}
+#home-map button.located{outline:2px solid #17694d;background:#ffdf5838}
+#shelf-nav:not(:empty){display:flex;align-items:center;gap:6px;margin-bottom:8px}
+#shelf-nav div{position:relative;display:flex;gap:5px;overflow-x:auto;scrollbar-width:thin}
+#shelf-nav button,#find-map{border:0;background:#edf3e9;color:#275f46;border-radius:12px;padding:9px;font-size:13px;white-space:nowrap;flex:none}
+#shelf-nav button[aria-pressed=true],#shelf-nav>button{background:var(--primary);color:white}

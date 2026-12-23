@@ -215,12 +215,12 @@ window.KB = (function () {
     }
   }
 
-  gallery.unshift(...[
+  gallery.splice(gallery.findIndex(a=>a.label==='运动饮料')+1,0,...[
     ['王老吉',/王老吉|绿色盒装王老吉|凉茶|wanglaoji/],
     ['娃哈哈AD钙奶',/娃哈哈ad钙奶|ad钙奶|^娃哈哈$|wahaha/],
     ['统一阿萨姆奶茶',/统一(?:晴蓝)?阿萨姆奶茶|阿萨姆奶茶|阿萨姆|assam/],
   ].map(([label,pattern],index)=>({
-    id:'drinks-'+index,sheet:['wanglaoji','wahaha-ad','assam'][index],single:true,label,pattern,category:'饮料',group:'常喝饮料'
+    id:'drinks-'+index,sheet:['wanglaoji','wahaha-ad','assam'][index],single:true,label,pattern,category:'饮料',group:'主食与饮料'
   })));
   const exactArt = new Map(gallery.map(a=>[a.label,a]));
   // 单字和宽泛名称只作整词匹配，避免“水”抢占“洗发水”等名称。

@@ -46,6 +46,7 @@ async function test(){
  assert.match(await p.locator('.stock-title').first().textContent(),/已过期/);
  await p.click('#space-map summary');
  await p.click('#space-map summary');
+ assert(await p.isHidden('#fridge'));
  await p.fill('#search-q','鸡蛋');
  await p.tap('#find-map');
  assert.equal(await p.locator('#home-map .located').first().getAttribute('title'),'冰箱-冷藏室');
@@ -85,10 +86,12 @@ async function test(){
  await p.tap('#home-map [title="卧室-床头"]');
  assert.equal(await p.locator('#cabinet-map button').count(),2);
  await p.waitForTimeout(450);
+ assert(await p.isHidden('#fridge'));
  await snap('headboard');
  await p.tap('#cabinet-map [title="卧室-床头-下格"]');
  assert.equal(await p.inputValue('#space-filter select:last-child'),'下格');
  await p.tap('#leave-space');
+ assert(await p.isHidden('#fridge'));
  assert.equal(await p.inputValue('#space-filter select:first-child'),'');
  assert.equal(await p.locator('#space-exit').isVisible(),false);
  await p.tap('#space-map summary');
@@ -158,7 +161,11 @@ async function test(){
  await p.keyboard.insertText('娃哈哈');
  await p.waitForSelector('#art-grid button');
  assert.equal(await p.locator('#art-grid button').count(),1);
- await p.fill('#art-search','常喝饮料');await snap('drinks');
+ await p.fill('#art-search','主食与饮料');
+ assert.equal(await p.locator('#art-grid [data-art^="drinks-"]').count(),3);
+ assert.equal(await p.locator('#art-grid strong').count(),1);
+ await p.locator('#art-grid [data-art=drinks-0]').evaluate(el=>el.scrollIntoView({block:'center'}));
+ await snap('drinks');
  await p.fill('#art-search','饮料');
  await p.tap('#art-grid [data-art=drinks-0]');
  await p.tap('[data-art=auto]');

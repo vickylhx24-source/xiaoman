@@ -1074,8 +1074,9 @@
     const selectTier=(value,status,missing)=>jumpToSpace(value,true,status,missing);
     const thumbnail=it=>itemThumbnail(it.name,it.category,it.art,true);
     Spaces.cabinet($('cabinet'),spacePath,targets,statusOf,selectTier,thumbnail);
-    $('fridge').hidden=!$('cabinet').hidden;
-    Spaces.fridge($('fridge'),targets,statusOf,selectTier,spacePath,thumbnail);
+    $('fridge').hidden=!/^冰箱(?:-|$)/.test(spacePath);
+    if ($('fridge').hidden) $('fridge').open=false;
+    else Spaces.fridge($('fridge'),targets,statusOf,selectTier,spacePath,thumbnail);
     $('fridge-filter').hidden=spacePath!=='冰箱';
     $('fridge-filter').textContent='当前范围 · 整台冰箱';
     $('fridge-help').textContent=(f.q?'搜索“'+f.q+'” · ':'')+'点层板查看批次 · 橙色临期，红色已过期';

@@ -18,13 +18,13 @@ vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
 const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.webp' : './assets/items/' + art.sheet + '.' + (art.ext || 'webp');
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 625);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 624);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
   assert(ui.itemThumbnail('', '', art.id).includes(artPath(art)));
 }
 for (const [name, label] of Object.entries({
-  王老吉:'王老吉',娃哈哈:'娃哈哈AD钙奶',娃哈哈纯净水:'娃哈哈纯净水',营养快线:'娃哈哈营养快线',绿茶:'茶叶',普洱茶:'茶叶',茶叶蛋:'茶叶蛋',白馒头:'馒头',肉包子:'包子',速冻水饺:'水饺',饺子:'水饺',云吞:'馄饨',
+  阿萨姆:'统一阿萨姆奶茶',王老吉:'王老吉',娃哈哈:'娃哈哈AD钙奶','AD钙奶':'娃哈哈AD钙奶',绿茶:'茶叶',普洱茶:'茶叶',茶叶蛋:'茶叶蛋',白馒头:'馒头',肉包子:'包子',速冻水饺:'水饺',饺子:'水饺',云吞:'馄饨',
   便携的小包纸巾:'小包纸巾',手帕纸:'小包纸巾',迷你面巾纸:'小包纸巾',便携湿纸巾:'湿巾',抽纸:'抽纸',卷纸:'卫生纸',
   洋芋:'土豆', 马铃薯:'土豆', 西红柿:'番茄', 番茄酱:'番茄酱', 苹果手机:'手机',
   '儿童牙刷':'牙刷', 'T 恤':'衣服', '纯牛奶':'牛奶', '洗衣液':'洗衣液'
@@ -59,7 +59,7 @@ ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 625);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 624);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();

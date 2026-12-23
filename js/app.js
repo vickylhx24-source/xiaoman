@@ -1131,7 +1131,7 @@
     const custom = state.settings.personal?.categories.find(c=>c.id===category);
     if (!art && custom) return '<span class="thumb icon">'+escapeHtml(custom.icon)+'</span>';
     const file = art?.recipeSheet ? 'recipes/dish-'+art.recipeSheet+'.webp' : 'items/'+art?.sheet+'.'+(art?.ext||'webp');
-    if (art?.single) return '<img class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'webp')+'" alt="'+escapeHtml(art.label)+'">';
+    if (art?.single) return '<img loading="'+(lazy?'lazy':'eager')+'" class="thumb" src="./assets/items/'+art.sheet+'.'+(art.ext||'webp')+'" alt="'+escapeHtml(art.label)+'">';
     if (!art?.sheet && !art?.recipeSheet) return categoryArt(art?.label || category, 'thumb');
     const grid=art.grid||5;
     const row = Math.floor(art.index / grid);

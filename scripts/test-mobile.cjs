@@ -117,8 +117,8 @@ async function test(){
  assert(await p.evaluate(()=>document.activeElement.id==='art-search'));
  await p.keyboard.insertText('娃哈哈');
  await p.waitForSelector('#art-grid button');
- assert.equal(await p.locator('#art-grid button').count(),3);
- await snap('drinks');
+ assert.equal(await p.locator('#art-grid button').count(),1);
+ await p.fill('#art-search','常喝饮料');await snap('drinks');
  await p.fill('#art-search','饮料');
  await p.tap('#art-grid [data-art=drinks-0]');
  await p.tap('[data-art=auto]');
@@ -332,7 +332,7 @@ async function test(){
  await mobile.screenshot({path:path.join(root,'previews','embedded.png')});
  await mobile.click('#item-cancel');await mobile.click('.nav-btn[data-view="me"]');
  await mobile.click('#gallery-check');
- await mobile.waitForFunction(()=>document.querySelector('#gallery-result').textContent.includes('在线可显示 36 / 36'));
+ await mobile.waitForFunction(()=>document.querySelector('#gallery-result').textContent.includes('在线可显示 38 / 38'));
  mobile.on('dialog',d=>d.accept());
  await mobile.click('#btn-sample');
  await mobile.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));

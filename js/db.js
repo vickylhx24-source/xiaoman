@@ -106,7 +106,29 @@ window.DB = (function () {
     });
   }
 
-  return { commit, open, putItem, getAllItems, deleteItem, clearItems,
+  // 盘点和撤销都在同一写事务中核对快照，防止覆盖其他页面的修改。
+  async function adjustStock(entries) {
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(S.items,'readwrite'),items=tx.objectStore(S.items);
+      let conflict=false;
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(new Error(conflict?'库存已变动，请重新盘点':'库存写入失败，请重试'));
+      for(const {before,after} of entries){
+        const req=items.get(before.id);
+        req.onsuccess=()=>{
+          if(JSON.stringify(req.result)!==JSON.stringify(before)){
+            conflict=true;
+            tx.abort();
+            return;
+          }
+          items.put(after);
+        };
+      }
+    });
+  }
+
+  return { adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
     putShopping, getAllShopping, deleteShopping, clearShopping,
     putSetting, getSetting, putEvent, getAllEvents, clearEvents,
     putRecipe, getAllRecipes, getRecipe, deleteRecipe, clearRecipes,

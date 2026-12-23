@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=32">
+  <link rel="stylesheet" href="./styles.css?v=33">
 </head>
 <body>
   <header class="appbar">
@@ -96,6 +96,7 @@
         <input id="search-q" type="search" placeholder="搜索名称或位置">
       </div>
       <div id="status-chips" class="chips-row"></div>
+      <button id="audit-start" class="link-btn">空间盘点</button>
       <details id="batch-tools" class="xm-panel"><summary>批量管理</summary>
         <button id="batch-all" class="link-btn">全选当前列表</button>
         <input id="batch-location" list="loc-list" placeholder="新位置（选填）">
@@ -295,6 +296,27 @@
     <button class="nav-btn" data-view="nutrition"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12H21Q20 21 12 21Q4 21 3 12Z M12 12Q10 3 20 3Q20 12 12 12Z M12 12Q11 5 4 6Q4 10 8 12"/></svg>营养</button>
     <button class="nav-btn" data-view="me"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0 M4 21v-2q0-5 8-5t8 5v2"/></svg>我的</button>
   </nav>
+
+  <div class="sheet" id="sheet-audit" role="dialog" aria-labelledby="audit-title">
+    <div class="sheet-head"><h2 id="audit-title">空间盘点</h2><button class="x" id="audit-close" aria-label="退出盘点">✕</button></div>
+    <div class="sheet-body" id="audit-body">
+      <div id="audit-scope" class="space-picker"></div>
+      <p id="audit-tip" class="tip">仅核对所选空间的在库批次，不受搜索、成员或分类筛选影响。</p>
+      <div id="audit-progress" aria-live="polite"></div>
+      <progress id="audit-bar"></progress>
+      <div id="audit-step">
+        <select id="audit-place" aria-label="切换盘点位置"></select>
+        <p class="tip">数量一致点「相符」，有差异填实数。留空跳过，填 0 清零。</p>
+        <div id="audit-rows"></div>
+      </div>
+      <div id="audit-review" hidden></div>
+    </div>
+    <div id="audit-foot">
+      <button class="mini" id="audit-prev">上一处</button>
+      <button class="mini" id="audit-next">下一处</button>
+      <button class="block-btn primary" id="audit-submit">复核差异</button>
+    </div>
+  </div>
 
   <!-- 物品表单 -->
   <div id="sheet-move" class="sheet" role="dialog" aria-labelledby="move-title">
@@ -504,11 +526,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=32"></script>
-  <script src="./js/db.js?v=32"></script>
-  <script src="./js/recipes.js?v=32"></script>
-  <script src="./js/nutrition.js?v=32"></script>
-  <script src="./js/spaces.js?v=32"></script>
-  <script src="./js/app.js?v=32"></script>
+  <script src="./js/knowledge.js?v=33"></script>
+  <script src="./js/db.js?v=33"></script>
+  <script src="./js/recipes.js?v=33"></script>
+  <script src="./js/nutrition.js?v=33"></script>
+  <script src="./js/spaces.js?v=33"></script>
+  <script src="./js/app.js?v=33"></script>
 </body>
 </html>

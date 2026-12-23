@@ -107,6 +107,12 @@ async function run() {
   el('dish-choices').querySelector('[data-cover="清蒸鲈鱼"]').click();
   await a.onRecipeEditSubmit({preventDefault(){}});
   assert(a.state.recipes.some(r=>r.cover==='清蒸鲈鱼' && r.shareTitle.includes('减脂')));
+  const original=await w.DB.getAllItems();
+  await assert.rejects(w.DB.adjustStock([
+    {before:original[0],after:{...original[0],quantity:0}},
+    {before:{...original[1],quantity:9999},after:{...original[1],quantity:42}}
+  ]),/库存已变动/);
+  assert.equal(JSON.stringify(await w.DB.getAllItems()),JSON.stringify(original));
   await assert.rejects(w.DB.commit([{store:'items',add:{id:'rollback'}},{store:'items',add:items[1]}]));
   assert(!(await w.DB.getAllItems()).some(i=>i.id==='rollback'));
   await a.loadSample();

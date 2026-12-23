@@ -3397,9 +3397,198 @@
       const select = choices.some(c=>!c.checked);
       choices.forEach(c=>c.checked=select);
     };
+    $('audit-start').onclick=async()=>{
+      const button=$('audit-start');
+      button.disabled=true;
+      try{
+        state.items=await DB.getAllItems();
+        startAudit();
+      }catch{ toast('读取库存失败，请重试'); }
+      finally{button.disabled=false;}
+    };
     $('batch-update').onclick = () => changeBatch(false);
     $('batch-delete').onclick = () => changeBatch(true);
   }
+  function startAudit() {
+    const places=new Map();
+    for(const item of state.items){
+      if(!(item.quantity>0)) continue;
+      const location=item.location||'';
+      const {room,unit,level,levels,base}=Spaces.describe(location);
+      const address=location==='冰箱-变温室'?base+'-第1层':location;
+      if(!places.has(address)){
+        const cabinet=unit||'自定义及未分柜';
+        const tier=level || (unit && location===base ? (levels.length?'未分层':'整处') : location||'未定位');
+        places.set(address,{room:room||'其他位置',cabinet,tier,address,items:[]});
+      }
+      places.get(address).items.push(item);
+    }
+    if(!places.size) return toast('暂无在库物品可盘点');
+    const order=(p)=>[Object.keys(Spaces.rooms).indexOf(p.room),
+      Object.keys(Spaces.rooms[p.room]||{}).indexOf(p.cabinet),
+      Spaces.describe(p.address).levels.indexOf(p.tier)];
+    const all=[...places.values()].sort((a,b)=>{
+      const x=order(a),y=order(b);
+      return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]||a.address.localeCompare(b.address,'zh');
+    });
+    const scope=$('audit-scope'),place=$('audit-place'),rows=$('audit-rows'),submit=$('audit-submit');
+    const prev=$('audit-prev'),next=$('audit-next'),close=$('audit-close');
+    const focus=spacePath||$('filter-location').value;
+    const info=Spaces.describe(focus);
+    const exact=focus?places.get(focus):undefined;
+    const selectedTier=unassigned?'未分层':info.level || (exact && !info.unit?exact.tier:'');
+    const selection=[exact?.room||info.room||focus,focus==='冰箱'?'整台冰箱':exact?.cabinet||info.unit||'',selectedTier];
+    const counts=new Map();
+    let route=[],index=0,review=false,busy=false;
+    function differences(){
+      return route.flatMap(p=>p.items).filter(it=>counts.has(it) && counts.get(it)!==Number(it.quantity));
+    }
+    function progress(){
+      const total=route.reduce((n,p)=>n+p.items.length,0);
+      $('audit-progress').textContent='已核对 '+counts.size+' / '+total+' 批 · 差异 '+differences().length+' 批';
+      $('audit-bar').max=total;
+      $('audit-bar').value=counts.size;
+      submit.disabled=!counts.size || busy;
+      place.options[index].textContent=placeLabel(route[index],index);
+    }
+    function placeLabel(p,i){
+      const checked=p.items.filter(it=>counts.has(it)).length;
+      return (i+1)+' / '+route.length+' · '+[p.room,p.cabinet,p.tier].join(' › ')+' ('+checked+'/'+p.items.length+')';
+    }
+    function chooseScope(){
+      route=all;
+      scope.replaceChildren();
+      ['room','cabinet','tier'].forEach((key,i)=>{
+        const options=[...new Set(route.map(p=>p[key]))];
+        if(i===1 && options.some(v=>v.startsWith('冰箱-'))) options.unshift('整台冰箱');
+        const select=document.createElement('select');
+        const title=['全屋','全部柜体','全部层位'][i];
+        select.setAttribute('aria-label',title);
+        select.add(new Option(title,''));
+        for(const opt of options) select.add(new Option(opt,opt));
+        select.disabled=i>0 && !selection[i-1] || (i===2 && selection[1]==='整台冰箱');
+        if(select.disabled || !options.includes(selection[i])) selection[i]='';
+        select.value=selection[i];
+        if(select.value) route=route.filter(p=>i===1 && select.value==='整台冰箱'?p.cabinet.startsWith('冰箱-'):p[key]===select.value);
+        select.onchange=()=>{
+          if(counts.size && !confirm('更换盘点范围将清除本次未保存的核对记录，继续吗？')){
+            select.value=selection[i];return;
+          }
+          counts.clear();
+          selection[i]=select.value;
+          selection.fill('',i+1);
+          chooseScope();
+        };
+        scope.append(select);
+      });
+      index=0;
+      place.replaceChildren(...route.map((p,i)=>new Option(placeLabel(p,i),i)));
+      draw();
+    }
+    function draw(){
+      $('audit-body').scrollTop=0;
+      $('audit-step').hidden=scope.hidden=$('audit-tip').hidden=review;
+      $('audit-review').hidden=!review;
+      prev.disabled=!review && index===0;
+      prev.textContent=review?'返回核对':'上一处';
+      next.hidden=review;
+      next.disabled=index===route.length-1;
+      place.value=index;
+      progress();
+      const changes=differences();
+      submit.textContent=review?(changes.length?'确认修正':'完成盘点'):'复核差异';
+      if(review){
+        const skipped=$('audit-bar').max-counts.size;
+        $('audit-review').innerHTML='<p>未核对 '+skipped+' 批保持原样。仅修正数量，不计为消耗或浪费。</p>'+
+          (changes.length?changes.map(it=>'<div class="audit-row"><b>'+escapeHtml(it.name)+'</b> · '+
+            escapeHtml(it.quantity+' → '+counts.get(it)+it.unit)+'<small>'+escapeHtml(it.location||'未定位')+
+            ' · '+escapeHtml(effectiveExpiry(it)||'无到期日')+'</small></div>').join(''):'<p>已核对的批次数量全部相符。</p>');
+        return;
+      }
+      rows.replaceChildren();
+      for(const it of route[index].items){
+        const row=document.createElement('div');
+        row.className='audit-row';
+        const details=[it.member,it.openDate?'已开封':'',effectiveExpiry(it)?effectiveExpiry(it)+' 到期':'',it.note].filter(Boolean);
+        row.innerHTML='<header>'+itemThumbnail(it.name,it.category,it.art,true)+'<div><b>'+escapeHtml(it.name)+'</b> · 账面 '+
+          escapeHtml(it.quantity+it.unit)+'<small>'+escapeHtml(details.join(' · '))+'</small></div></header>'+
+          '<div class="audit-controls"><input type="number" min="0" step="any" inputmode="decimal" placeholder="实盘数量"><button class="mini">相符</button><output></output></div>';
+        const input=row.querySelector('input');
+        input.setAttribute('aria-label',it.name+'实盘数量');
+        input.value=counts.get(it)??'';
+        function update(){
+          const number=input.valueAsNumber;
+          const valid=input.value!=='' && input.validity.valid && Number.isFinite(number);
+          if(valid) counts.set(it,number);
+          else counts.delete(it);
+          const diff=Number((number-Number(it.quantity)).toPrecision(12));
+          row.classList.toggle('changed',valid && diff!==0);
+          row.querySelector('output').textContent=!input.validity.valid?'数量无效':!valid?'待核对':diff===0?'✓ 已核对':(diff>0?'+':'')+diff;
+        }
+        input.oninput=()=>{update();progress();};
+        row.querySelector('button').onclick=()=>{input.value=it.quantity;input.oninput();};
+        update();
+        rows.append(row);
+      }
+    }
+    function navigate(to){
+      const invalid=rows.querySelector('input:invalid');
+      if(invalid){invalid.reportValidity();return;}
+      index=to;
+      draw();
+    }
+    place.onchange=()=>{const to=place.selectedIndex;place.value=index;navigate(to);};
+    prev.onclick=()=>{if(review){review=false;draw();}else navigate(index-1);};
+    next.onclick=()=>navigate(index+1);
+    close.onclick=()=>{
+      if(!busy && (!counts.size || confirm('退出并放弃本次未保存的盘点记录？'))) showSheet('sheet-audit',false);
+    };
+    submit.onclick=async()=>{
+      if(busy) return;
+      if(!review){
+        const invalid=rows.querySelector('input:invalid');
+        if(invalid){invalid.reportValidity();return;}
+        review=true;draw();return;
+      }
+      const updatedAt=Date.now();
+      const entries=differences().map(before=>({before,after:{...before,quantity:counts.get(before),updatedAt}}));
+      busy=true;
+      prev.disabled=submit.disabled=close.disabled=true;
+      try{
+        if(entries.length) {
+          await DB.adjustStock(entries);
+          offerAuditUndo(entries);
+          markCalDirty();
+        }
+        showSheet('sheet-audit',false);
+        state.items=await DB.getAllItems();
+        renderItems();
+        toast('盘点完成 · 已核对 '+counts.size+' 批，修正 '+entries.length+' 批');
+      }catch(error){toast(error.message);}
+      finally{busy=false;prev.disabled=submit.disabled=close.disabled=false;}
+    };
+    chooseScope();
+    showSheet('sheet-audit',true);
+  }
+
+  function offerAuditUndo(entries){
+    const button=$('undo-delete');
+    clearTimeout(undoTimer);
+    button.hidden=false;
+    button.textContent='已修正 '+entries.length+' 批 · 撤销';
+    button.onclick=async()=>{
+      button.hidden=true;
+      try{
+        await DB.adjustStock(entries.map(({before,after})=>({before:after,after:before})));
+        state.items=await DB.getAllItems();
+        markCalDirty();
+        showView(document.querySelector('.view.active').id.slice(5));
+        toast('已撤销盘点修正');
+      }catch{toast('库存已变动，未撤销盘点');}
+    };
+    undoTimer=setTimeout(()=>{button.hidden=true;button.onclick=null;},10000);
+  }
+
   async function changeBatch(remove) {
     const ids = [...document.querySelectorAll('.batch-check:checked')].map(c=>c.value);
     if (!ids.length) return toast('请先选择批次');

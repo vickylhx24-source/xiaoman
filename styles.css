@@ -653,3 +653,14 @@ body:has(.sheet.show) { overflow:hidden; }
 #audit-foot button{flex:1;min-height:42px;margin:0;white-space:nowrap}
 #audit-foot button:disabled{opacity:.45}
 #audit-submit{font-size:14px}
+
+#dish-picks .recipe{width:100%;border:0;text-align:left;color:var(--text);font-size:15px}
+#dish-picks .recipe-meta{display:block;white-space:normal;line-height:1.6;margin-top:4px}
+#dish-next[hidden],#back-dish[hidden]{display:none}
+.dish-location{background:var(--bg);color:var(--text);border:0;border-radius:12px;padding:12px;margin:5px 0;display:block;width:100%;text-align:left;font-size:14px;overflow-wrap:anywhere}
+.dish-location small{display:block;font-size:13px;color:var(--primary);margin-top:6px}
+button.dish-location,.other-stock summary{cursor:pointer}
+.other-stock summary{padding:8px;font-size:13px;color:var(--muted)}
+#back-dish{margin:8px 0;color:var(--primary);overflow-wrap:anywhere}
+#home-plan h2{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#home-clean{margin-left:auto!important}

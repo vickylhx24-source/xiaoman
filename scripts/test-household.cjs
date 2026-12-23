@@ -72,6 +72,32 @@ async function run() {
   for(const item of items) await w.DB.putItem(item);
   a.state.items = await w.DB.getAllItems(); a.state.recipes = await w.DB.getAllRecipes();
   assert(a.rankRecipes().find(x=>x.r.id===r.id).reason.includes('食材齐全'));
+  const savedStock=a.state.items, savedRecipes=a.state.recipes;
+  a.state.recipes=[r,{...r,id:'only',ingredients:['苹果']},{...r,id:'skip',stage:'不再做'}];
+  a.state.items=[
+    {...items[0],location:'冰箱-冷藏室-第1层'},
+    {...items[1],location:'厨房-储物柜-第2层'},
+    {...items[2],location:'冰箱-冷藏室-第3层',quantity:0},
+    a.makeItem({name:'苹果',location:'零食柜-第2层',quantity:1})
+  ];
+  assert.equal(a.rankRecipes(true).length,0);
+  a.state.items.push({...items[1],id:'fresh',location:'冰箱-冷藏室-第2层',expiryDate:a.addDays(today,2)});
+  assert.deepEqual(Array.from(a.rankRecipes(true),x=>x.r.id),['dish']);
+  assert.equal(a.rankRecipes(true)[0].complete,false);
+  a.showView('recipes');
+  el('dish-modes').querySelector('[data-mode=fridge]').click();
+  a.openRecipe(r.id);
+  const loc=el('recipe-body').querySelectorAll('[data-locate]');
+  assert.equal(loc.length,2);
+  assert.match(loc[0].textContent,/冰箱-冷藏室-第2层/);
+  assert.match(loc[1].textContent,/厨房-储物柜-第2层/);
+  w.HTMLElement.prototype.scrollIntoView=()=>{};
+  loc[0].click();
+  assert.equal(el('space-filter').lastElementChild.value,'第2层');
+  el('back-dish').click();
+  el('recipe-close').click();
+  a.state.items=savedStock; a.state.recipes=savedRecipes;
+  a.showView('items');
   a.showView('home'); a.openRecipe('dish'); el('rd-eat').click();
   const checks = el('meal-stock').querySelectorAll('[data-use]');
   assert.equal(checks.length,2);

@@ -31,7 +31,28 @@ async function test(){
  await nav('home');await p.waitForSelector('#home-shopping');
  assert(await p.evaluate(()=>document.querySelector('#home-shopping').offsetTop > document.querySelector('#home-alerts').offsetTop));
  assert.equal(await p.locator('#home-plan img,#home-plan .category-art').count(),0);
+ const firstPicks=await p.locator('#home-plan .xm-pick b').allTextContents();
+ assert.equal(firstPicks.length,3);
  await p.click('#pick-another');
+ assert.notDeepEqual(await p.locator('#home-plan .xm-pick b').allTextContents(),firstPicks);
+ await p.tap('#home-clean');
+ assert.equal(await p.locator('#dish-picks .recipe').count(),3);
+ await p.waitForTimeout(2200);
+ await snap('clean-fridge');
+ const firstCold=await p.locator('#dish-picks b').allTextContents();
+ await p.tap('#dish-next');
+ assert.notDeepEqual(await p.locator('#dish-picks b').allTextContents(),firstCold);
+ await p.tap('[data-mode=fridge]');
+ await p.locator('#dish-picks .recipe').first().click();
+ await snap('dish-stock');
+ await p.locator('#recipe-body [data-locate]').first().click();
+ await p.waitForSelector('#fridge[open]');
+ assert.equal(await p.inputValue('#space-filter select:nth-child(2)'),'冰箱-冷藏室');
+ await p.tap('#back-dish');
+ await p.waitForSelector('#sheet-recipe.show');
+ await p.click('#recipe-close');
+ await p.tap('[data-mode=all]');
+ await nav('home');
  await p.waitForTimeout(2500);await snap('home');
  for (const width of [320,390,430,1100]){
  await p.setViewportSize({width,height:844});

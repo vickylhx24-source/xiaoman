@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=34">
+  <link rel="stylesheet" href="./styles.css?v=35">
 </head>
 <body>
   <header class="appbar">
@@ -83,10 +83,12 @@
           <img src="./assets/app/fridge.webp" alt="冷藏室、门架、变温室和冷冻室" loading="lazy" width="768" height="1152">
           <div id="fridge-actions"></div>
         </div>
+        <button id="clean-fridge" class="block-btn outline">清冰箱 · 看推荐菜谱</button>
         <div id="fridge-unset"></div>
       </details>
       <div id="fridge-filter" hidden></div>
       <div class="space-picker" id="space-filter"></div>
+      <button class="mini" hidden id="back-dish"></button>
       <div id="shelf-nav"></div>
       <button type="button" id="find-map" hidden></button>
       <div class="filters">
@@ -151,15 +153,18 @@
         <button class="seg-btn active" data-seg="recommend">🍳 推荐</button>
         <button class="seg-btn" data-seg="mine">📚 我的收藏</button>
       </div>
-      <div id="rec-seg-recommend"><button id="shuffle" class="block-btn outline">今天吃什么 · 随机选一道</button>
+      <div id="rec-seg-recommend">
         <div class="card-block">
-          <h2>⏰ 临期优先（按紧急度）</h2>
-          <div id="rec-urgent-list" class="list"></div>
+          <div id="dish-modes" class="chips-row">
+            <button class="status-chip active" data-mode="all">库存优先</button>
+            <button class="status-chip" data-mode="fridge">清冰箱</button>
+            <button class="status-chip" data-mode="ready">食材齐全</button>
+          </div>
+          <p id="dish-hint" class="tip"></p>
+          <div id="dish-picks"></div>
+          <button id="dish-next" class="block-btn outline">换一批 ↻</button>
         </div>
-        <div class="card-block">
-          <h2>✅ 现在就能做（食材齐全）</h2>
-          <div id="rec-now-list" class="list"></div>
-        </div>
+        <button id="shuffle" class="block-btn outline">随机选一道</button>
       </div>
       <div id="rec-seg-mine" style="display:none">
         <h2>🍽️ 全部菜谱</h2>
@@ -526,11 +531,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=34"></script>
-  <script src="./js/db.js?v=34"></script>
-  <script src="./js/recipes.js?v=34"></script>
-  <script src="./js/nutrition.js?v=34"></script>
-  <script src="./js/spaces.js?v=34"></script>
-  <script src="./js/app.js?v=34"></script>
+  <script src="./js/knowledge.js?v=35"></script>
+  <script src="./js/db.js?v=35"></script>
+  <script src="./js/recipes.js?v=35"></script>
+  <script src="./js/nutrition.js?v=35"></script>
+  <script src="./js/spaces.js?v=35"></script>
+  <script src="./js/app.js?v=35"></script>
 </body>
 </html>

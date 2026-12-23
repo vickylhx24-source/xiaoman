@@ -209,7 +209,6 @@ body {
 .sheet-actions { display: flex; gap: 10px; margin-top: 8px; }
 .sheet-actions .block-btn { margin-top: 0; }
 .photo-preview { width: 100%; max-height: 180px; object-fit: contain; border-radius: 10px; background: var(--bg); margin-bottom: 12px; }
-#scan-video { width: 100%; max-width: 320px; border-radius: 12px; background: #000; aspect-ratio: 3/4; }
 
 /* Toast */
 .toast {
@@ -336,11 +335,6 @@ body {
 .btn-row .icon-btn { width: 40px; height: 40px; font-size: 18px; }
 .block-btn.small { padding: 9px 12px; font-size: 13px; flex: 1; }
 
-/* 摄像头取景浮层（营养扫码复用） */
-.scan-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
-.scan-box { position: relative; width: 100%; max-width: 420px; }
-.scan-box video { width: 100%; border-radius: 14px; background: #000; }
-.scan-box p { color: #fff; text-align: center; margin-top: 10px; font-size: 13px; }
 
 .category-art, .rec-card .category-art {
   display: inline-flex; align-items: center; justify-content: center;

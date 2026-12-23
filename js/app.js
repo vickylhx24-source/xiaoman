@@ -190,7 +190,6 @@
     // 底部导航
     document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => { if (b.dataset.view) showView(b.dataset.view); }));
     $('fab-add').addEventListener('click', () => openItemSheet(null));
-    $('btn-scan').addEventListener('click', scanBarcode);
     $('btn-voice').addEventListener('click', voiceInput);
     $('btn-batch').addEventListener('click', () => showSheet('sheet-batch', true));
     $('btn-photo').addEventListener('click', () => $('file-photo').click());
@@ -453,7 +452,6 @@
     $('nutri-voice').addEventListener('click', nutriVoice);
     $('nutri-photo').addEventListener('click', () => $('nutri-file').click());
     $('nutri-file').addEventListener('change', onNutriPhoto);
-    $('nutri-scan').addEventListener('click', scanNutri);
     $('nutri-del').addEventListener('click', deleteNutri);
     // 管理饮食记录（今日记录模块已移出主页，此处提供删除/编辑入口）
     $('btn-manage-meal').addEventListener('click', () => { renderNutriManage(); showSheet('sheet-nutri-manage', true); });
@@ -676,55 +674,6 @@
     state.filter.status = (status === 'total' || status === '') ? '' : status;
     showView('items');
     buildStatusChips();
-  }
-
-  // ---------- 智能录入：扫码 ----------
-  async function scanBarcode() {
-    if (!('BarcodeDetector' in window)) {
-      toast('当前浏览器不支持扫码，已为你打开手动输入（可填条码号）');
-      openItemSheet(null);
-      setTimeout(() => $('item-barcode').focus(), 300);
-      return;
-    }
-    const sheet = $('sheet-scan');
-    showSheet('sheet-scan', true);
-    const video = $('scan-video');
-    let stream = null, raf = null, stopped = false;
-    let bd;
-    try { bd = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'data_matrix'] }); }
-    catch (e) { bd = new BarcodeDetector(); }
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      video.srcObject = stream;
-      await video.play();
-      const loop = async () => {
-        if (stopped) return;
-        try {
-          const codes = await bd.detect(video);
-          if (codes.length) {
-            const v = codes[0].rawValue;
-            stopScan();
-            openItemSheet(null);
-            $('item-barcode').value = v;
-            toast('已识别条码：' + v + '（请补全名称/分类）');
-            return;
-          }
-        } catch (e) {}
-        raf = requestAnimationFrame(loop);
-      };
-      loop();
-    } catch (e) {
-      toast('无法打开相机，请手动输入');
-      stopScan();
-      openItemSheet(null);
-    }
-    function stopScan() {
-      stopped = true;
-      if (raf) cancelAnimationFrame(raf);
-      if (stream) stream.getTracks().forEach(t => t.stop());
-      showSheet('sheet-scan', false);
-    }
-    $('scan-close').addEventListener('click', stopScan, { once: true });
   }
 
   // ---------- 智能录入：语音 ----------
@@ -2515,38 +2464,6 @@
     r.onresult = (e) => { const t = e.results[0][0].transcript; $('nutri-text').value = t; previewNutriFoods(); toast('已识别：' + t); };
     r.onerror = () => toast('语音识别失败，请手动输入');
     r.start();
-  }
-  async function scanNutri() {
-    if (!('BarcodeDetector' in window)) { toast('当前浏览器不支持扫码，请手动输入食物名'); return; }
-    let bd; try { bd = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'data_matrix'] }); } catch (e) { bd = new BarcodeDetector(); }
-    let stream = null, raf = null, stopped = false;
-    const overlay = document.createElement('div');
-    overlay.className = 'scan-overlay';
-    overlay.innerHTML = '<div class="scan-box"><video autoplay playsinline></video><p>将条码对准取景框…</p><button class="x" style="position:absolute;top:8px;right:8px;font-size:22px;background:none;border:none;color:#fff">✕</button></div>';
-    document.body.appendChild(overlay);
-    const video = overlay.querySelector('video');
-    function stop() { stopped = true; if (raf) cancelAnimationFrame(raf); if (stream) stream.getTracks().forEach(t => t.stop()); overlay.remove(); }
-    overlay.querySelector('.x').addEventListener('click', stop);
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      video.srcObject = stream; await video.play();
-      const loop = async () => {
-        if (stopped) return;
-        try {
-          const codes = await bd.detect(video);
-          if (codes.length) {
-            const v = codes[0].rawValue; stop();
-            const cur = $('nutri-text').value.trim();
-            $('nutri-text').value = (cur ? cur + ' ' : '') + v;
-            previewNutriFoods();
-            toast('已识别条码：' + v + '（包装食品请补充名称，如：某某饼干）');
-            return;
-          }
-        } catch (e) {}
-        raf = requestAnimationFrame(loop);
-      };
-      loop();
-    } catch (e) { stop(); toast('无法打开相机，请手动输入'); }
   }
   async function deleteNutri() {
     if (!editingNutriId) return;

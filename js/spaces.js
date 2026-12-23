@@ -15,7 +15,7 @@ window.Spaces = (() => {
     卧室: {
       一号衣柜:['上层（约30%）','下层（挂衣区）'],
       二号衣柜:['左侧上层','左侧下层',...tiers(3).map(t=>'右侧'+t)],
-      储物架:5,梳妆台:['顶层','洞洞板','桌面'],马卡龙柜:['第1层（粉）','第2层（黄）','第3层（绿）'],床头:0
+      储物架:5,梳妆台:['顶层','洞洞板','桌面'],马卡龙柜:['第1层（粉）','第2层（黄）','第3层（绿）'],床头:['上格','下格']
     },
     厨房:{储物柜:[...kitchen,'侧面挂钩'],水池下置物架:2,调味架:2,壁挂调味盒:['上排调味罐','左筐','右筐'],操作台:0,水池侧挂架:0,杂物架:0},
     阳台:{洗衣机:0,晾衣架:0,地面:0},
@@ -182,6 +182,7 @@ window.Spaces = (() => {
   }
   // 柜体裁切框使用全景图像素。每组依次为左、右边界、各层分界线和起始层位。
   const cabinets={
+    床头:[608,612,768,748,[663,713,[644,669,694]]],
     木质置物架:[103,190,193,445,[103,193,[190,284,329,378,445]]],
     零食柜:[294,308,366,444,[294,366,[308,350,394,444]]],
     鞋柜:[650,219,756,384,[650,704,[219,250,276,302,328,354,384],0,2],[704,756,[219,250,276,302,328,354,384],1,2]],
@@ -201,12 +202,14 @@ window.Spaces = (() => {
   function cabinet(root,selection,items,status,choose) {
     const {unit,base,levels}=describe(selection);
     const spec=cabinets[unit];
+    root.querySelector('#bed-note').hidden=unit!=='床头';
     root.hidden=!spec;
     if (!spec) { root.open=false; return; }
     const [x,y,r,b,...columns]=spec, w=r-x,h=b-y;
     const rows=items.filter(it=>matches(it.location,base));
     const map=root.querySelector('#cabinet-map');
     map.replaceChildren();
+    map.classList.toggle('headboard',unit==='床头');
     map.style.aspectRatio=w+' / '+h;
     map.style.maxWidth=Math.min(360,470*w/h)+'px';
     map.style.backgroundSize=102400/w+'% '+153600/h+'%';
@@ -228,6 +231,7 @@ window.Spaces = (() => {
         const flags=rows.filter(it=>it.location===value).map(it=>status(it).primary);
         const btn=document.createElement('button');
         btn.title=value;
+        btn.setAttribute('aria-pressed',String(selection===value));
         btn.setAttribute('aria-label',value+'，'+flags.length+' 批');
         btn.className='fridge-tier '+(flags.includes('expired')?'expired':flags.includes('expiring')?'expiring':'');
         btn.style.cssText='left:'+100*(left-x)/w+'%;width:'+100*(right-left)/w+'%;top:'+100*(edges[i]-y)/h+'%;height:'+100*(end-edges[i])/h+'%';

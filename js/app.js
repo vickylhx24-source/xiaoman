@@ -254,6 +254,20 @@
     };
     $('cabinet').ontoggle=()=>{if ($('cabinet').open) $('space-map').open=false;};
     $('map-alert').onchange=renderItems;
+    function leaveSpace(showMap) {
+      $('home-map').classList.remove('large');
+      $('map-zoom').textContent='放大插画';
+      $('map-alert').checked=false;
+      jumpToSpace('');
+      $('space-map').open=showMap;
+      $('space-map').querySelector('summary').focus({preventScroll:true});
+    }
+    $('back-map').onclick=()=>leaveSpace(true);
+    $('leave-space').onclick=()=>leaveSpace(false);
+    function updateExit() {
+      $('space-exit').hidden=!spacePath && !$('fridge').open && !$('cabinet').open;
+    }
+    for (const id of ['fridge','cabinet']) $(id).addEventListener('toggle',updateExit);
     $('map-zoom').onclick=()=>{
       const large=$('home-map').classList.toggle('large');
       $('map-zoom').textContent=large?'缩小插画':'放大插画';
@@ -994,6 +1008,7 @@
     const other=stock.some(i=>!Spaces.roomOf(i.location))?['其他位置']:[];
     if (activeRoom==='其他位置' && !other.length) spacePath=activeRoom='';
 
+    $('space-exit').hidden=!spacePath && !$('fridge').open && !$('cabinet').open;
     $('room-links').replaceChildren(...[...rooms,...other,''].map(room=>{
       const button=document.createElement('button');
       button.setAttribute('aria-pressed',String(activeRoom===room));

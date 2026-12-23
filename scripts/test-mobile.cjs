@@ -82,6 +82,18 @@ async function test(){
  await p.tap('#cabinet-map [title="卧室-二号衣柜-右侧第3层"]');
  assert.equal(await p.inputValue('#space-filter select:last-child'),'右侧第3层');
  await p.click('#space-map summary');
+ await p.tap('#home-map [title="卧室-床头"]');
+ assert.equal(await p.locator('#cabinet-map button').count(),2);
+ await p.waitForTimeout(450);
+ await snap('headboard');
+ await p.tap('#cabinet-map [title="卧室-床头-下格"]');
+ assert.equal(await p.inputValue('#space-filter select:last-child'),'下格');
+ await p.tap('#leave-space');
+ assert.equal(await p.inputValue('#space-filter select:first-child'),'');
+ assert.equal(await p.locator('#space-exit').isVisible(),false);
+ await p.tap('#space-map summary');
+ await p.tap('#home-map [title="卧室-床头"]');
+ await p.tap('#back-map');
  await p.click('#room-links button:first-child');
  assert(await p.locator('#items-list .card').count()>0);
  await p.selectOption('#space-filter select:first-child','');

@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=29">
+  <link rel="stylesheet" href="./styles.css?v=30">
 </head>
 <body>
   <header class="appbar">
@@ -66,10 +66,15 @@
         <div id="room-links"></div>
 
       </details>
+      <div id="space-exit" hidden>
+        <button type="button" id="back-map">← 返回全屋图</button>
+        <button type="button" id="leave-space">退出局部 ×</button>
+      </div>
       <details id="cabinet" class="xm-panel" hidden>
         <summary id="cabinet-title"></summary>
         <div id="cabinet-actions"></div>
         <div id="cabinet-map"></div>
+        <p id="bed-note" hidden>床宽 1.5 米 · 正中两格，每格约宽 30 cm、高 15 cm</p>
       </details>
       <details id="fridge" class="xm-panel">
         <summary>冰箱分层图 <span id="fridge-total"></span></summary>
@@ -485,11 +490,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=29"></script>
-  <script src="./js/db.js?v=29"></script>
-  <script src="./js/recipes.js?v=29"></script>
-  <script src="./js/nutrition.js?v=29"></script>
-  <script src="./js/spaces.js?v=29"></script>
-  <script src="./js/app.js?v=29"></script>
+  <script src="./js/knowledge.js?v=30"></script>
+  <script src="./js/db.js?v=30"></script>
+  <script src="./js/recipes.js?v=30"></script>
+  <script src="./js/nutrition.js?v=30"></script>
+  <script src="./js/spaces.js?v=30"></script>
+  <script src="./js/app.js?v=30"></script>
 </body>
 </html>

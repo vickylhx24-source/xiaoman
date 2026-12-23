@@ -47,11 +47,11 @@
     $('low-field').hidden = !enabled;
     $('item-low').disabled = !enabled;
   }
-  const defaultWindows={蔬菜肉类:2,水果:2,蛋奶:3,饮料:7,零食:7,冷冻食品:14};
+  const defaultWindows={蔬菜肉类:2,水果:2,蛋奶:3,饮料:7,零食:7,冷冻食品:14,调料:30,粮油:30,日用品:60,美妆:90};
   function alertDays(category) {
     const s=state.settings;
     const days=s.categoryDays?.[category];
-    return s.useCategoryDays && Number.isInteger(days) && days>=0 && days<=60 ? days : Number(s.advanceDays);
+    return s.useCategoryDays && Number.isInteger(days) && days>=0 && days<=365 ? days : Number(s.advanceDays);
   }
   function renderWindows() {
     const s=state.settings;
@@ -61,7 +61,7 @@
       const row=document.createElement('label');
       row.className='row';
       const field=document.createElement('input');
-      field.type='number'; field.min=0; field.max=60;
+      field.type='number'; field.min=0; field.max=365;
       field.placeholder=s.advanceDays;
       field.value=Object.hasOwn(s.categoryDays,id)?s.categoryDays[id]:'';
       field.onchange=()=>{
@@ -74,12 +74,24 @@
       return row;
     }));
   }
+  function effectiveExpiry(it) {
+    const afterOpen=it.openDate && it.shelfAfterOpen ? addDays(it.openDate,Number(it.shelfAfterOpen)) : '';
+    return [afterOpen,it.expiryDate].filter(Boolean).sort()[0] || '';
+  }
   function statusOf(it) {
-    const s = state.settings;
     const lowThreshold = (it.lowThreshold === '' || it.lowThreshold == null) ? null : Number(it.lowThreshold);
-    const stockLow = needsRestock(it) && Number(it.quantity) <= (lowThreshold ?? 0);
-    const afterOpen = it.openDate && it.shelfAfterOpen ? addDays(it.openDate, Number(it.shelfAfterOpen)) : '';
-    const eff = [afterOpen, it.expiryDate].filter(Boolean).sort()[0] || '';
+    let stockLow = needsRestock(it) && Number(it.quantity) <= (lowThreshold ?? 0);
+    if (stockLow && it.name) {
+      let available=Number(it.quantity);
+      for(const other of state.items) {
+        if(other===it || (it.id && other.id===it.id) || other.quantity<=0 || other.name!==it.name ||
+           other.category!==it.category || other.unit!==it.unit || other.member!==it.member) continue;
+        if(daysLeft(effectiveExpiry(other))<0) continue;
+        available+=Number(other.quantity);
+        if(available>(lowThreshold??0)){stockLow=false;break;}
+      }
+    }
+    const eff=effectiveExpiry(it);
     const d = it.quantity > 0 ? daysLeft(eff) : null;
     const expired = d != null && d < 0;
     const expiring = d != null && d >= 0 && d <= alertDays(it.category);
@@ -315,6 +327,13 @@
 
     // 首页 KPI 与预警条点击跳转
     document.querySelectorAll('.kpi[data-jump]').forEach(el => el.addEventListener('click', () => jumpToStatus(el.dataset.jump)));
+    $('open-stock').onclick=()=>jumpToStatus('opened');
+    $('sealed-stock').onclick=()=>jumpToStatus('sealed');
+    $('rem-settings').onclick=()=>{
+      showView('me');
+      $('expiry-settings').open=true;
+      $('expiry-settings').scrollIntoView({block:'center'});
+    };
     $('home-alerts').addEventListener('click', (e) => { const p = e.target.closest('[data-jump]'); if (p) jumpToStatus(p.dataset.jump); });
     $('quick-add').onclick = () => openItemSheet(null);
     $('quick-eat').onclick = () => openNutriSheet(null);
@@ -618,7 +637,7 @@
     $('filter-member').innerHTML = opts;
   }
   function buildStatusChips() {
-    const opts = [['全部', ''], ['已过期', 'expired'], ['临近过期', 'expiring'], ['需要补货', 'low']];
+    const opts = [['全部', ''], ['已过期', 'expired'], ['临近过期', 'expiring'], ['需要补货', 'low'], ['使用中','opened'], ['未开封','sealed'], ['已用完','finished']];
     const box = $('status-chips');
     box.innerHTML = opts.map(([label, val]) =>
       `<button class="status-chip ${state.filter.status === val ? 'active' : ''}" data-status="${val}">${label}</button>`).join('');
@@ -809,6 +828,7 @@
     const f = $('item-form');
     f.reset();
     f.scrollTop = 0;
+    $('item-open').max=todayStr();
     $('item-history').open=false;
     f.typeDraft={}; $('type-details').replaceChildren();delete $('type-details').dataset.category;
     f.querySelectorAll('.item-extra').forEach(d=>d.open=false);
@@ -877,7 +897,7 @@
     $('type-details').querySelectorAll('input').forEach(input=>data[input.name]=input.value.trim());
     if (!data.name) { toast('请填写物品名称'); return; }
     // 智能建议：填了开封日期但没填开封后保质期
-    if (data.openDate && !data.shelfAfterOpen) {
+    if (data.openDate && !data.shelfAfterOpen && !state.editingId) {
       const sug = KB.suggestAfterOpen(data.name);
       if (sug && sug < 9999) data.shelfAfterOpen = sug;
     }
@@ -931,14 +951,35 @@
     card.classList.toggle('expanded',open);
     card.querySelector('[data-act=more]').setAttribute('aria-expanded',String(open));
   }
-  function openMove(id) {
+  function openMove(id,opening=false) {
     const item=state.items.find(i=>i.id===id);
     if (!item || !(item.quantity>0)) return;
     const form=$('move-form'), qty=$('move-qty'), target=$('move-to');
     form.reset();
     $('move-from').textContent=item.name+' · '+(item.location||'未填位置')+' · '+item.quantity+(item.unit||'');
-    qty.value=qty.max=item.quantity;
-    $('move-opening').hidden=!!item.openDate;
+    qty.max=item.quantity;
+    qty.value=opening?Math.min(1,item.quantity):item.quantity;
+    $('move-title').textContent=opening?'登记开封':'移动物品';
+    $('move-close').setAttribute('aria-label',opening?'取消开封':'取消移动');
+    $('qty-label').textContent=opening?'开封数量':'移动数量';
+    form.querySelector('[type=submit]').textContent=opening?'确认开封':'确认移动';
+    $('move-note').textContent=opening?'只开封部分时，剩余数量保留为未开封。':'移动部分数量会分成两批，原位置保留剩余数量。';
+    $('move-visual').hidden=$('move-picker').hidden=target.closest('label').hidden=target.disabled=opening;
+    const fields=$('opening-fields'),date=$('opened-on'),days=$('opened-days');
+    date.value=date.max=todayStr();
+    days.value=item.shelfAfterOpen||'';
+    function previewLimit(){
+      const after=date.value && days.value && days.validity.valid?addDays(date.value,days.valueAsNumber):'';
+      const limit=[item.expiryDate,after].filter(Boolean).sort()[0];
+      $('opening-limit').textContent=limit?'提醒依据 · '+limit+' 到期':'未设期限，仅记录开封日期';
+    }
+    date.oninput=days.oninput=previewLimit;
+    $('move-open').onchange=()=>{
+      fields.disabled=fields.hidden=!(opening || $('move-open').checked);
+      previewLimit();
+    };
+    $('move-open').onchange();
+    $('move-opening').hidden=opening||!!item.openDate;
     $('move-picker').replaceChildren();
     const sync=Spaces.picker($('move-picker'),v=>target.value=v);
     const visual=$('move-visual'), home=$('move-home'), back=$('move-back');
@@ -978,25 +1019,29 @@
       e.preventDefault();
       const submit=form.querySelector('[type=submit]');
       if (submit.disabled) return;
-      const amount=qty.valueAsNumber, total=Number(item.quantity), location=target.value.trim();
-      if (!location || location===item.location) return toast('请选择不同的存放位置');
-      if (!(amount>0 && amount<=total)) return toast('请检查移动数量');
+      const amount=qty.valueAsNumber, total=Number(item.quantity), location=opening?item.location:target.value.trim();
+      if (!opening && (!location || location===item.location)) return toast('请选择不同的存放位置');
+      if (!(amount>0 && amount<=total)) return toast('请检查数量');
       const updatedAt=Date.now();
       const moved={...item,quantity:amount,location,updatedAt};
-      if (!item.openDate && $('move-open').checked) moved.openDate=todayStr();
+      if (!fields.disabled) {
+        moved.openDate=date.value;
+        moved.shelfAfterOpen=days.value?days.valueAsNumber:'';
+      }
       const changes=amount===total ? [{store:'items',put:moved}] : [
         {store:'items',put:{...item,quantity:Number((total-amount).toPrecision(14)),updatedAt}},
         {store:'items',add:{...moved,id:makeItem({}).id}}
       ];
       submit.disabled=true;
       try {
-        await commitLocation(changes,moved);
+        if (opening) await DB.commit(changes);
+        else await commitLocation(changes,moved);
         state.items=await DB.getAllItems();
         showSheet('sheet-move',false);
         markCalDirty();
         renderItems();
-        toast('已移至 '+location);
-      } catch { toast('移动时出错，请刷新核对库存'); }
+        toast(opening?'已登记开封': '已移至 '+location);
+      } catch { toast('保存时出错，请刷新核对库存'); }
       finally { submit.disabled=false; }
     };
     showSheet('sheet-move',true);
@@ -1075,6 +1120,9 @@
     if (f.status === 'expired') list = list.filter(i => statusOf(i).expired);
     else if (f.status === 'expiring') list = list.filter(i => statusOf(i).expiring);
     else if (f.status === 'low') list = list.filter(i => statusOf(i).stockLow);
+    else if (f.status==='opened') list=list.filter(i=>i.quantity>0 && i.openDate);
+    else if (f.status==='sealed') list=list.filter(i=>i.quantity>0 && !i.openDate);
+    else if (f.status==='finished') list=list.filter(i=>i.quantity<=0);
     list.sort((a,b)=>rank(b)-rank(a) || (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
     const box = $('items-list');
     if (!list.length) { box.innerHTML = state.items.length ? '<p class="empty">没有符合条件的物品</p>' : '<p class="empty">点击 + 添加物品</p>'; return; }
@@ -1091,8 +1139,11 @@
         if (!batches.has(it.name)) batches.set(it.name, []);
         batches.get(it.name).push(it);
       }
-      const cards = [...batches].map(([name,rows]) => rows.length === 1 ? cardHtml(rows[0]) :
+      const cardsFor = batches => [...batches].map(([name,rows]) => rows.length === 1 ? cardHtml(rows[0]) :
         '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(cardHtml).join('')+'</details>').join('');
+      const cards=key===2 && items.length>5 ? byCategory(items).map(([category,rows])=>
+        '<details class="xm-panel"><summary>'+escapeHtml(category)+' · '+rows.length+' 批 · '+expiryHint(rows[0])+'</summary>'+
+        rows.map(cardHtml).join('')+'</details>').join('') : cardsFor(batches);
       return '<h3 class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+'</small></h3>'+cards;
     }).join('');
     box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
@@ -1100,6 +1151,7 @@
       const id = btn.dataset.id, act = btn.dataset.act;
       if (act === 'more') toggleActions(btn.closest('.card'),btn.getAttribute('aria-expanded')!=='true');
       if (act === 'edit') openItemSheet(id);
+      if (act === 'open') openMove(id,true);
       if (act === 'move') openMove(id);
       if (act === 'del') discardItem(id);
       if (act === 'used') finishItem(id);
@@ -1112,10 +1164,11 @@
     const cat = KB.categoryById(it.category);
     let badges = '';
     if (s.expired) badges += '<span class="badge red">已过期</span>';
-    else if (s.expiring) badges += `<span class="badge orange">${s.expiryDays}天后到期</span>`;
+    else if (s.expiring) badges += `<span class="badge orange">${s.expiryDays?s.expiryDays+'天后':'今天'}到期</span>`;
     if (s.stockLow && it.quantity>0) badges += '<span class="badge yellow">需要补货</span>';
     if (it.quantity <= 0) badges += '<span class="badge gray">已用完</span>';
-    if (s.opened) badges += '<span class="badge gray">已开封</span>';
+    if (s.opened && it.quantity>0) badges += '<span class="badge gray">使用中 · '+escapeHtml(it.openDate.slice(5))+' 开封</span>';
+    else if (it.quantity>0 && (it.expiryDate || it.shelfAfterOpen)) badges+='<span class="badge gray">未开封</span>';
     const expLine = s.eff && it.quantity>0 && !s.expiring && !s.expired ? ' · '+escapeHtml(s.eff.slice(5))+' 到期' : '';
     const photo = it.photo && !it.art ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art);
     if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate.slice(5))+'</span>';
@@ -1132,6 +1185,7 @@
       </div>
       <div class="card-acts"><button data-act="more" aria-expanded="false">更多</button>
         ${it.quantity>0 && !s.expired ? '<button data-act="used" data-id="'+escapeHtml(it.id)+'" title="用完" aria-label="用完">用完</button>' : ''}
+        ${it.quantity>0 && !s.expired && !s.opened ? '<button data-act="open" data-id="'+escapeHtml(it.id)+'">开封</button>' : ''}
         ${it.quantity>0 ? '<button data-act="move" data-id="'+escapeHtml(it.id)+'">移动</button>' : ''}
         <button data-act="buy" data-id="${it.id}" title="加入待购">待购</button>
         <button data-act="edit" data-id="${it.id}" title="编辑">编辑</button>
@@ -1194,11 +1248,18 @@
 
     // 顶部预警条
     const alertBox = $('home-alerts');
-    const soon = state.items.filter(it=>statusOf(it).expiring).sort((a,b)=>statusOf(a).expiryDays-statusOf(b).expiryDays).slice(0,3);
+    const soon=byCategory(state.items.filter(it=>statusOf(it).expiring));
     alertBox.innerHTML = '<div class="alert-counts">'+[['expired','已过期'],['expiring','临期'],['low','需补货']].map(([id,label]) =>
       '<button data-jump="'+id+'"><b>'+counts[id]+'</b>'+label+'</button>').join('')+'</div>' +
-      (soon.length ? '<div class="soon-list">'+soon.map((it,i)=>'<button data-soon="'+i+'">'+itemThumbnail(it.name,it.category,it.art)+'<span>'+escapeHtml(it.name)+'</span><small>'+(statusOf(it).expiryDays || '今')+'天'+(statusOf(it).expiryDays?'后':'')+'到期</small></button>').join('')+'</div>' : '');
-    alertBox.querySelectorAll('[data-soon]').forEach(b=>b.onclick=()=>openItemSheet(soon[b.dataset.soon].id));
+      (soon.length ? '<div class="soon-list">'+soon.slice(0,3).map(([category,rows],i)=>'<button data-soon="'+i+'">'+categoryArt(category,'thumb')+'<span>'+escapeHtml(category)+' · '+rows.length+'批</span><small>'+expiryHint(rows[0])+'</small></button>').join('')+'</div>' : '')+
+      (soon.length>3?'<button class="mini" id="all-soon">查看全部 '+soon.length+' 个临期分类</button>':'');
+    alertBox.querySelectorAll('[data-soon]').forEach(b=>b.onclick=()=>{
+      showView('reminders');
+      const panel=document.querySelectorAll('#reminders-list .orange-group details')[b.dataset.soon];
+      panel.open=true;
+      panel.scrollIntoView({block:'center'});
+    });
+    if ($('all-soon')) $('all-soon').onclick=()=>showView('reminders');
   }
 
   // ---------- 临期菜谱推荐（按紧急度排序）----------
@@ -2508,30 +2569,74 @@
     return hints.length ? '<div class="card-block"><h3>近期用量提醒</h3>'+hints.join('')+'</div>' : '';
   }
 
-  async function renderReminders() {
-    const expired = [], expiring = [], low = [];
-    state.items.forEach(it => {
-      const s = statusOf(it);
-      if (s.expired) expired.push(it);
-      else if (s.expiring) expiring.push(it);
-      else if (s.stockLow) low.push(it);
-    });
-    expired.sort((a, b) => daysLeft(statusOf(a).eff) - daysLeft(statusOf(b).eff));
-    const sec = (title, cls, arr, action) => {
-      if (!arr.length) return '';
-      return `<div class="rem-group"><h3 class="${cls}">${title}（${arr.length}）</h3>` +
-        arr.map(it => {
-          const s = statusOf(it);
-          const info = s.eff ? `${fmtDate(s.eff)} · ${s.expiryDays >= 0 ? '剩' + s.expiryDays + '天' : '已过' + Math.abs(s.expiryDays) + '天'}` : '';
-          return `<div class="rem-item ${cls}"><div><b>${escapeHtml(it.name)}</b><br><small>${escapeHtml(KB.categoryById(it.category).icon)}${escapeHtml(it.category)} · ${escapeHtml(it.location || '')} · ${info}</small></div>
-            <button class="mini" data-buy="${it.id}">🛒待购</button></div>`;
-        }).join('') + '</div>';
+  function byCategory(items) {
+    const groups=new Map();
+    for(const it of [...items].sort((a,b)=>(statusOf(a).expiryDays??Infinity)-(statusOf(b).expiryDays??Infinity))){
+      if(!groups.has(it.category)) groups.set(it.category,[]);
+      groups.get(it.category).push(it);
+    }
+    return [...groups];
+  }
+  function expiryHint(it) {
+    const d=statusOf(it).expiryDays;
+    return d==null?'':d<0?'已过期 '+(-d)+' 天':d===0?'今天到期':d+' 天后到期';
+  }
+  function renderReminders() {
+    const expired=[],expiring=[],low=[];
+    let opened=0,sealed=0;
+    for(const it of state.items) {
+      const s=statusOf(it);
+      if(s.expired) expired.push(it);
+      else if(s.expiring) expiring.push(it);
+      if(s.stockLow) low.push(it);
+      if(it.quantity>0) s.opened?opened++:sealed++;
+    }
+    $('open-stock').textContent='使用中 '+opened;
+    $('sealed-stock').textContent='未开封 '+sealed;
+    const batches=[];
+    const sec=(title,cls,items)=>{
+      if(!items.length) return '';
+      return '<div class="rem-group '+cls+'-group"><h3 class="'+cls+'">'+title+' · '+items.length+' 批</h3>'+
+        byCategory(items).map(([cat,rows])=>{
+          const index=batches.push(rows)-1;
+          const today=rows.filter(i=>statusOf(i).expiryDays===0).length;
+          const hint=cls==='yellow'?'':today?today+' 批今天到期':expiryHint(rows[0]);
+          return '<details class="xm-panel rem-category" data-group="'+index+'"><summary>'+
+            escapeHtml(cat)+' · '+rows.length+' 批<small>'+hint+'</small></summary><div></div></details>';
+        }).join('')+'</div>';
     };
     const warranty=state.items.filter(i=>i.quantity>0 && i.warranty && daysLeft(i.warranty)>=0 && daysLeft(i.warranty)<=30);
     const notice=warranty.length?'<div class="card-block"><h3>30 天内保修到期</h3>'+warranty.map(i=>'<p>'+escapeHtml(i.name)+' · '+escapeHtml(i.warranty)+'</p>').join('')+'</div>':'';
     const html = notice + cycleHints() + sec('🔴 已过期', 'red', expired) + sec('🟠 临近过期', 'orange', expiring) + sec('🟡 需要补货', 'yellow', low);
     $('reminders-list').innerHTML = html || '<p class="empty">暂无提醒，棒极了！</p>';
-    $('reminders-list').querySelectorAll('[data-buy]').forEach(b => b.addEventListener('click', () => addToShopping(b.dataset.buy)));
+    for (const panel of $('reminders-list').querySelectorAll('.rem-category')) {
+      const rows=batches[panel.dataset.group],body=panel.querySelector('div');
+      let shown=0;
+      function more(){
+        body.querySelector('.more-batches')?.remove();
+        for(const it of rows.slice(shown,shown+5)){
+          const s=statusOf(it);
+          const row=document.createElement('div');
+          row.className='rem-item '+(s.expired?'red':s.expiring?'orange':'yellow');
+          const info=[it.location,it.quantity+(it.unit||''),it.openDate?'已开封':'',s.eff && it.quantity>0?fmtDate(s.eff)+' · '+expiryHint(it):''].filter(Boolean);
+          row.innerHTML='<div><b>'+escapeHtml(it.name)+'</b><br><small>'+escapeHtml(info.join(' · '))+'</small></div><button class="mini">待购</button>';
+          row.querySelector('button').onclick=()=>addToShopping(it.id);
+          body.append(row);
+          shown++;
+        }
+        if(shown<rows.length){
+          const button=document.createElement('button');
+          button.className='mini more-batches';
+          button.textContent='再看 '+Math.min(5,rows.length-shown)+' 批 · 还剩 '+(rows.length-shown)+' 批';
+          button.onclick=more;
+          body.append(button);
+        }
+      }
+      panel.ontoggle=()=>{
+        if(panel.open && !shown) more();
+        if(!panel.open){body.replaceChildren();shown=0;}
+      };
+    }
   }
 
   async function addToShopping(id) {
@@ -3251,7 +3356,7 @@
     offerItemUndo(it,updated,eventId);
     state.items = await DB.getAllItems(); state.events = await DB.getAllEvents();
     markCalDirty(); renderItems();
-    toast(needsRestock(it) ? '已用完，可加入待购' : '已记为用完');
+    toast(statusOf(updated).stockLow ? '已用完，可加入待购' : '已记为用完');
   }
 
   function renderBackupHint() {

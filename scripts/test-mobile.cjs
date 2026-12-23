@@ -427,6 +427,42 @@ async function test(){
  await mobile.fill('#item-name','鸡蛋');
  assert.equal(await mobile.inputValue('#item-loc'),'厨房-自定义小篮');
  assert(await mobile.isVisible('#place-hint'));
+ await mobile.click('#item-cancel');
+ await mobile.evaluate(async()=>{
+   const now=new Date();
+   const date=d=>new Date(now.getTime()-now.getTimezoneOffset()*60000+d*86400000).toISOString().slice(0,10);
+   await DB.commit(Array.from({length:13},(_,i)=>({store:'items',put:{
+     id:'ttl'+i,name:i===12?'开封样品':'测试茶'+i,category:'饮料',quantity:3,unit:'瓶',location:'零食柜-第1层',
+     expiryDate:date(i===12?50:i%3),openDate:'',createdAt:Date.now(),updatedAt:Date.now()
+   }})));
+ });
+ await mobile.reload();
+ await mobile.click('.nav-btn[data-view=reminders]');
+ const group=mobile.locator('.orange-group details').filter({hasText:'饮料'});
+ assert.equal(await group.locator('.rem-item').count(),0);
+ await mobile.waitForTimeout(420);
+ await mobile.screenshot({path:path.join(root,'previews','category-alerts.png')});
+ await group.locator('summary').click();
+ await group.locator('.more-batches').waitFor();
+ assert.equal(await group.locator('.rem-item').count(),5);
+ await group.locator('.more-batches').click();
+ assert.equal(await group.locator('.rem-item').count(),10);
+ await mobile.click('#sealed-stock');
+ await mobile.fill('#search-q','开封样品');
+ await mobile.click('.card [data-act=more]');
+ await mobile.click('.card [data-act=open]');
+ assert.equal(await mobile.inputValue('#move-qty'),'1');
+ await mobile.fill('#opened-days','2');
+ await mobile.waitForTimeout(420);
+ await mobile.screenshot({path:path.join(root,'previews','open-one.png')});
+ await mobile.click('#move-form button[type=submit]');
+ await mobile.waitForSelector('#sheet-move',{state:'hidden'});
+ const samples=await mobile.evaluate(async()=> (await DB.getAllItems()).filter(i=>i.name==='开封样品'));
+ assert.equal(samples.find(i=>!i.openDate).quantity,2);
+ assert.equal(samples.find(i=>i.openDate).shelfAfterOpen,2);
+ assert.equal(samples[0].expiryDate,samples[1].expiryDate);
+ await mobile.click('[data-status=opened]');
+ await mobile.waitForSelector('.card:has-text("2天后到期")');
  await embedded.close();
  console.log('checks',errors);assert.deepEqual(errors,[]);
  } finally {await browser.close()}

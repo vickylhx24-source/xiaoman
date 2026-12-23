@@ -608,3 +608,12 @@ body:has(.sheet.show) { overflow:hidden; }
 .tier-art .thumb{width:min(27px,19cqw,92cqh);height:auto;aspect-ratio:1;min-width:0;flex-shrink:1;font-size:13px;background:white;border-radius:5px}
 .tier-art b{padding:2px}
 @container (width < 140px){.fridge-tier>span{font-size:10px;padding:3px}}
+
+#move-form [hidden]{display:none}
+#opening-fields{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;min-width:0}
+#opening-limit,.rem-category summary small{color:var(--primary);font-size:12px}
+.rem-category summary small{margin-left:12px;display:inline-block}
+.rem-category .rem-item{gap:8px;overflow-wrap:anywhere;box-shadow:none;margin:6px 0}
+.rem-category button{flex-shrink:0}
+.more-batches,#all-soon{width:100%;margin-top:8px}
+#rem-links{flex-wrap:wrap}

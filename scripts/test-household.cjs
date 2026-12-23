@@ -40,6 +40,15 @@ async function run() {
   a.state.settings.categoryDays.水果=0;
   assert(check('水果',0).expiring && !check('水果',1).expiring);
   a.state.settings.categoryDays.水果=2;
+  const inUse={category:'日用品',quantity:1,name:'试用洗发水',openDate:today,shelfAfterOpen:2,expiryDate:a.addDays(today,8)};
+  assert.equal(a.statusOf(inUse).expiryDays,2);
+  assert.equal(a.statusOf({...inUse,expiryDate:today}).expiryDays,0);
+  assert(!a.statusOf({...inUse,quantity:0}).expiring);
+  a.state.items.push({...inUse,openDate:'',quantity:2});
+  assert(!a.statusOf({...inUse,quantity:0}).stockLow);
+  a.state.items.pop();
+  assert(a.statusOf({...inUse,quantity:0}).stockLow);
+  assert(check('美妆',90).expiring && !check('美妆',91).expiring);
   const cabinet=el('cabinet');
   for(const [room,units] of Object.entries(w.Spaces.rooms)){
     for(const [unit,spec] of Object.entries(units)){

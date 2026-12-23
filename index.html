@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=31">
+  <link rel="stylesheet" href="./styles.css?v=32">
 </head>
 <body>
   <header class="appbar">
@@ -108,7 +108,8 @@
 
     <!-- 提醒 -->
     <section id="view-reminders" class="view">
-      <div class="card-block"><p class="tip">🔔 已过期=红，临近过期(自定义提前天数)=橙，需要补货=黄。点 🛒 可一键加入待购清单。</p></div>
+      <div class="card-block"><p class="tip">按分类查看批次，开封后取两个期限中较早的日期。</p></div>
+      <div class="chips-row" id="rem-links"><button class="status-chip" id="open-stock">使用中</button><button class="status-chip" id="sealed-stock">未开封</button><button class="status-chip" id="rem-settings">设置提醒天数</button></div>
       <div id="reminders-list" class="list"></div>
     </section>
 
@@ -300,7 +301,7 @@
     <div class="sheet-head"><h2 id="move-title">移动物品</h2><button id="move-close" class="x" aria-label="取消移动">✕</button></div>
     <form id="move-form" class="sheet-body">
       <p id="move-from"></p>
-      <label>移动数量<input id="move-qty" type="number" step="any" required></label>
+      <label><span id="qty-label">移动数量</span><input id="move-qty" type="number" step="any" required></label>
       <details id="move-visual">
         <summary>从插画选择目的地</summary>
         <button type="button" id="move-back" hidden>← 重选柜体</button>
@@ -311,7 +312,12 @@
       <div id="move-picker" class="space-picker"></div>
       <label>移到 · 可自定义<input id="move-to" list="loc-list" required></label>
       <label id="move-opening"><input id="move-open" type="checkbox"> 今天开封移出的物品</label>
-      <p>移动部分数量会分成两批，原位置保留剩余数量。</p>
+      <fieldset id="opening-fields" disabled hidden>
+        <label>开封日期<input type="date" required id="opened-on"></label>
+        <label>开封后期限（天）<input type="number" min="1" step="1" max="36500" id="opened-days" placeholder="按包装填写，可留空"></label>
+        <small id="opening-limit"></small>
+      </fieldset>
+      <p id="move-note">移动部分数量会分成两批，原位置保留剩余数量。</p>
       <button class="block-btn primary" type="submit">确认移动</button>
     </form>
   </div>
@@ -498,11 +504,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=31"></script>
-  <script src="./js/db.js?v=31"></script>
-  <script src="./js/recipes.js?v=31"></script>
-  <script src="./js/nutrition.js?v=31"></script>
-  <script src="./js/spaces.js?v=31"></script>
-  <script src="./js/app.js?v=31"></script>
+  <script src="./js/knowledge.js?v=32"></script>
+  <script src="./js/db.js?v=32"></script>
+  <script src="./js/recipes.js?v=32"></script>
+  <script src="./js/nutrition.js?v=32"></script>
+  <script src="./js/spaces.js?v=32"></script>
+  <script src="./js/app.js?v=32"></script>
 </body>
 </html>

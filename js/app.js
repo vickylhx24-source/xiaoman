@@ -465,16 +465,14 @@
     document.querySelectorAll('#nutri-prog-seg .seg-btn').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('#nutri-prog-seg .seg-btn').forEach(x => x.classList.remove('active'));
       b.classList.add('active');
-      nutriProgCat = b.dataset.cat;
-      renderNutriProgress(dayProgress(todayStr()).cover);
+      nutriProgCat = nutriWarnCat = b.dataset.cat;
+      drawNutrition();
     }));
-    // 还该补充什么：维度分段切换（维生素/矿物质/宏量）
-    document.querySelectorAll('#nutri-warn-seg .seg-btn').forEach(b => b.addEventListener('click', () => {
-      document.querySelectorAll('#nutri-warn-seg .seg-btn').forEach(x => x.classList.remove('active'));
-      b.classList.add('active');
-      nutriWarnCat = b.dataset.cat;
-      renderNutriWarn(dayProgress(todayStr()).cover);
-    }));
+    $('today-analysis').ontoggle=()=>{if($('today-analysis').open)drawNutrition();};
+    $('calendar-panel').ontoggle=()=>{if($('calendar-panel').open)renderMealMonth();};
+    $('week-panel').ontoggle=()=>{if($('week-panel').open)renderWeek();};
+    $('data-check').ontoggle=()=>{if($('data-check').open)inspectData();};
+    $('inspect-data').onclick=inspectData;
     ['nutri-gender', 'nutri-age', 'nutri-height', 'nutri-weight', 'nutri-goal'].forEach(id =>
       $(id).addEventListener('change', saveNutriProfile));
 
@@ -1059,6 +1057,7 @@
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
     if($('view-reminders').classList.contains('active')) renderReminders();
+    if($('data-check').open)inspectData();
     renderItems();
   }
 
@@ -1069,6 +1068,7 @@
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
     if($('view-reminders').classList.contains('active')) renderReminders();
+    if($('data-check').open)inspectData();
     renderItems();
   }
 
@@ -1555,8 +1555,8 @@
     const range = kcalEstimate(today.recs.flatMap(r=>r.foods||[]));
     const absent=['谷薯','蔬菜','水果','肉蛋','奶类','豆类','坚果','水产'].filter(g=>!today.foods.some(f=>foodGroup(f)===g));
     $('home-diet').innerHTML = '<h2>今日饮食</h2>'+(today.recs.length?'<p class="tip">'+today.recs.length+' 条记录 · '+new Set(today.foods).size+' 种食物'+(absent.length?' · 暂未记录 '+absent.join('、'):'')+'</p>':'')+'<p>'+ (today.foods.length ? escapeHtml(today.foods.join('、')) : '今天还没有记录饮食') +
-      '</p><button class="link-btn" id="go-week">'+(today.foods.length ? '热量粗估 '+range.join('–')+' kcal · ' : '')+'近七天 '+weekData().counts.size+' 种食物 ›</button>';
-    $('go-week').onclick = () => showView('nutrition');
+      '</p><button class="link-btn" id="go-week">'+(today.foods.length ? '热量粗估 '+range.join('–')+' kcal · ' : '')+'近七天 '+weekData(false).counts.size+' 种食物 ›</button>';
+    $('go-week').onclick = () => {showView('nutrition');$('week-panel').open=true;$('week-panel').scrollIntoView({block:'start'});};
     // 日历同步卡片
     const calItems = state.items.filter(i => { const s = statusOf(i); return s.eff; });
     const hc = $('home-cal');
@@ -2475,10 +2475,30 @@
   }
   // 食材显示名（拆解来源时更自然，如「鸡翅」→「鸡肉」）
   function foodLabel(f) { return (Nutri.NAME && Nutri.NAME[f]) || f; }
+  function drawNutrition(cover=dayProgress(todayStr()).cover){
+    renderNutriProgress(cover);
+    renderNutriWarn(cover);
+  }
   function renderNutrition() {
     renderWeek();
     const date = todayStr();
     const prog = dayProgress(date);
+    const meals=$('today-meals');
+    meals.replaceChildren();
+    for(const label of ['早餐','午餐','晚餐','加餐']){
+      const rows=prog.recs.filter(r=>(r.meal||'加餐')===label);
+      const btn=document.createElement('button');
+      btn.innerHTML='<b>'+label+'</b><span></span><strong>'+(rows.length?'›':'＋')+'</strong>';
+      btn.querySelector('span').textContent=rows.length?rows.map(r=>r.raw||(r.foods||[]).join('、')||'饮食记录').join('、'):'未记录';
+      btn.onclick=()=>{
+        if(rows.length===1) return openNutriSheet(rows[0].id);
+        if(rows.length>1){openNutriDayDetail(todayStr());showSheet('sheet-nutri-manage',true);return;}
+        openNutriSheet(null);
+        $('nutri-meal').value=label;
+      };
+      meals.append(btn);
+    }
+    if($('calendar-panel').open)renderMealMonth();
     const covered = prog.cover; // 营养素 key -> [来源显示名]
     const pct = nutriScore(covered);
     $('nutri-score').textContent = prog.foods.length ? pct + '%' : '—';
@@ -2486,10 +2506,7 @@
     $('nutri-score-label').textContent = label;
     const kc = kcalEstimate(prog.recs.flatMap(r => r.foods || []));
     $('nutri-kcal').textContent = prog.foods.length ? kc[0] + '–' + kc[1] + ' kcal' : '—';
-    // 今日营养进度：按所选维度（维生素/矿物质/宏量）展示 DRIs 全部维度（已摄入高亮+来源，未摄入标「未摄入」）
-    renderNutriProgress(covered);
-    // 还该补充什么 = DRIs 全量 − 已摄入，按当前选中维度展示缺项 + 食物来源建议
-    renderNutriWarn(covered);
+    if($('today-analysis').open)drawNutrition(covered);
   }
   // 仅渲染「还该补充什么」中当前选中维度（nutriWarnCat）的一项，配合分段切换
   function renderNutriWarn(covered) {
@@ -3084,7 +3101,77 @@
   }
 
   // ---------- 渲染：我的/设置 ----------
+  async function inspectData(){
+    const report=$('data-report'),clean=$('clean-temp'),check=$('inspect-data');
+    if(check.disabled)return;
+    check.disabled=true;
+    clean.hidden=true;
+    report.replaceChildren();
+    const note=text=>{
+      const p=document.createElement('p');
+      p.textContent=text;
+      report.append(p);
+    };
+    const issues=new Map(),seen=new Map();
+    const flag=(label,item)=>{
+      if(!issues.has(label))issues.set(label,new Set());
+      issues.get(label).add(item);
+    };
+    try{
+      for(const it of state.items){
+        if(it.quantity==null || it.quantity==='' || !Number.isFinite(Number(it.quantity)) || it.quantity<0)flag('数量异常',it);
+        if(!(it.quantity>0))continue;
+        if(!String(it.location||'').trim())flag('未填位置',it);
+        if(it.art && !artById.has(it.art))flag('插画引用失效',it);
+        if(it.openDate && it.expiryDate && it.openDate>it.expiryDate)flag('开封晚于到期',it);
+        const key=JSON.stringify([placeKey(it),it.unit,it.quantity,it.member,it.location,it.purchaseDate,it.price,it.expiryDate,it.openDate,it.purchaseSource]);
+        if(seen.has(key)){
+          flag('疑似重复',seen.get(key));
+          flag('疑似重复',it);
+        }else seen.set(key,it);
+      }
+      note('已检查 '+state.items.length+' 批库存'+(issues.size?'':' · 未发现上述异常'));
+      for(const [label,rows] of issues){
+        const part=document.createElement('details');
+        part.className='xm-panel';
+        part.innerHTML='<summary>'+label+' · '+rows.size+' 批</summary>';
+        part.ontoggle=()=>{
+          if(!part.open || part.childElementCount>1)return;
+          for(const it of rows){
+            const btn=document.createElement('button');
+            btn.className='link-btn';
+            btn.textContent=[it.name,it.location,it.quantity+it.unit].filter(Boolean).join(' · ')+' ›';
+            btn.onclick=()=>openItemSheet(it.id);
+            part.append(btn);
+          }
+        };
+        report.append(part);
+      }
+      const estimate=await navigator.storage?.estimate?.().catch(()=>null);
+      note(estimate?.usage!=null?'本站占用约 '+(estimate.usage/1048576).toFixed(1)+' MB（含同源数据）':'浏览器未提供空间估算');
+      if(!window.caches)return;
+      const base=new URL('./ocr/',location.href).href,files=[];
+      for(const key of await caches.keys()){
+        if(!/^item-keeper-v[0-9]+$/.test(key))continue;
+        const cache=await caches.open(key);
+        for(const req of await cache.keys())if(req.url.startsWith(base))files.push([cache,req]);
+      }
+      note('文字识别缓存 · '+files.length+' 个文件');
+      clean.hidden=!files.length;
+      clean.onclick=async()=>{
+        if(!confirm('清理 '+files.length+' 个文字识别缓存文件？下次识别需联网下载。库存、备份、图库和照片都会保留。'))return;
+        clean.disabled=true;
+        try{
+          for(const [cache,req] of files)await cache.delete(req);
+          toast('已清理文字识别缓存');
+        }catch{toast('部分缓存未清理，请重新检查');}
+        finally{clean.disabled=false;inspectData();}
+      };
+    }catch{note('部分数据无法读取，请稍后重新检查。');}
+    finally{check.disabled=false;}
+  }
   function renderMe() {
+    if($('data-check').open)inspectData();
     layoutHome();renderHistory();listSnapshots();
     renderBackupHint();
     DB.getSetting('beforeImport').then(data=>{$('rollback-import').hidden=!data;});
@@ -3448,7 +3535,7 @@
     return ({ 主食:'谷薯', 薯类:'谷薯', 蔬菜:'蔬菜', 水果:'水果', 肉蛋:'肉蛋', 坚果:'坚果',
       豆奶:'豆类', 豆类:'豆类', 水产:'水产' })[group];
   }
-  function weekData() {
+  function weekData(full=true) {
     const dates = Array.from({length:7}, (_,i) => addDays(todayStr(),i-6));
     const rows = state.nutrition.filter(r => dates.includes(r.date));
     const counts = new Map(), groups = new Map(), sources = new Map();
@@ -3459,6 +3546,7 @@
         if (!groups.has(group)) groups.set(group,new Set());
         groups.get(group).add(row.date);
       }
+      if(!full)continue;
       for (const nutrient of Nutri.DB[food]?.n || []) {
         if (!sources.has(nutrient)) sources.set(nutrient,new Set());
         sources.get(nutrient).add(food);
@@ -3491,8 +3579,10 @@
     };
   }
   function renderWeek() {
-    renderMealMonth();
-    const {dates,rows,counts,groups,sources} = weekData();
+    const {dates,rows,counts,groups,sources} = weekData($('week-panel').open);
+    $('week-count').textContent=new Set(rows.map(r=>r.date)).size+' 天有记录';
+    quickFoods(counts);
+    if(!$('week-panel').open)return;
     const list = ['谷薯','蔬菜','水果','肉蛋','奶类','豆类','坚果','水产'];
     const days = dates.map(date => {
       const foods = [...new Set(rows.filter(r => r.date === date).flatMap(r => r.foods || []))];
@@ -3504,7 +3594,9 @@
       '</div><details class="xm-panel"><summary>按天查看</summary>' + days.reverse().join('') + '</details>' +
       '<details class="xm-panel"><summary>查看营养素来源</summary>' +
       ([...sources].map(([key,set]) => '<details><summary>'+escapeHtml(key)+'</summary>'+escapeHtml([...set].join('、'))+'</details>').join('') || '本周暂无记录')+'</details>';
-    const frequent = [...counts].sort((a,b) => b[1]-a[1]).slice(0,6);
+  }
+  function quickFoods(counts){
+    const frequent = [...counts].sort((a,b) => b[1]-a[1]).slice(0,3);
     $('quick-foods').innerHTML = frequent.map(([name]) => '<button type="button" class="chip">'+escapeHtml(name)+'</button>').join('');
     $('quick-foods').onclick = e => { if (e.target.matches('button')) openNutriSheet(null,e.target.textContent); };
   }

@@ -118,6 +118,21 @@ async function test(){
  buyPage.once('dialog',d=>d.accept());
  await buyPage.click('#care-list button:has-text("已清洁")');
  await buyPage.waitForFunction(()=>!document.querySelector('#care-list').textContent.includes('2020-01'));
+ await buyPage.click('[data-view=nutrition]');
+ await buyPage.click('#today-meals button:has-text("晚餐")');
+ assert.equal(await buyPage.inputValue('#nutri-meal'),'晚餐');
+ await buyPage.reload();
+ await buyPage.evaluate(async()=>{
+   const cache=await caches.open('item-keeper-v999');
+   for(const url of ['./ocr/test.js','./assets/items/test.webp'])await cache.put(url,new Response('test'));
+ });
+ await buyPage.click('[data-view=me]');
+ await buyPage.click('#data-check summary');
+ await buyPage.waitForSelector('#clean-temp:visible');
+ buyPage.once('dialog',d=>d.accept());
+ await buyPage.click('#clean-temp');
+ await buyPage.waitForFunction(async()=>!(await caches.match('./ocr/test.js')));
+ assert(await buyPage.evaluate(async()=>!!(await caches.match('./assets/items/test.webp'))));
  await shoppingCtx.close();
 
  await snap('empty');
@@ -230,7 +245,7 @@ async function test(){
  assert(await p.locator('#items-list .card').count()>0);
  await p.selectOption('#filter-location','');
  await nav('recipes');await p.click('[data-seg=mine]');
- await nav('nutrition');await p.click('#nutri-prog-seg button:nth-child(2)');
+ await nav('nutrition');await p.click('#today-analysis summary');await p.click('#nutri-prog-seg button:nth-child(2)');
  await nav('recipes');
  if(!await p.isVisible('#rec-seg-mine'))errors.push('收藏状态丢失');
  await nav('home');

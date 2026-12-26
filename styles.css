@@ -715,3 +715,15 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #care-settings .two>*{min-width:0}
 #care-settings input{min-width:0;max-width:100%}
 #item-loc{field-sizing:content}
+
+.day-line,#today-meals button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.day-line h2,#day-menu #btn-add-meal{margin:0}
+#today-meals{margin:6px 0 14px}
+#today-meals button{border:0;background:none;color:var(--text);font-size:14px;min-height:48px;width:100%;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+#today-meals span{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+#today-meals strong{color:var(--primary);font-size:18px}
+#view-nutrition summary small{float:right;color:var(--muted);font-weight:400}
+#day-menu #quick-foods:empty{display:none}
+#day-menu #quick-foods{margin:10px 0 0}
+#data-report{font-size:14px;overflow-wrap:anywhere}
+#data-report button{display:block;text-align:left;white-space:normal}

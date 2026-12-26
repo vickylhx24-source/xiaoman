@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=43">
+  <link rel="stylesheet" href="./styles.css?v=44">
 </head>
 <body>
   <header class="appbar">
@@ -184,38 +184,26 @@
 
     <!-- 营养 -->
     <section id="view-nutrition" class="view">
-      <button id="btn-add-meal" class="block-btn primary">＋ 记录一餐</button>
-      <div id="quick-foods" class="xm-chips"></div>
-      <button id="btn-manage-meal" class="link-btn">🗂️ 管理饮食记录</button>
-      <div class="card-block nutri-summary">
-        <div class="nutri-score"><b id="nutri-score">—</b><span id="nutri-score-label">营养来源覆盖率</span></div>
-        <div class="nutri-kcal">
-          <div class="big" id="nutri-kcal">—</div>
-          <div class="muted">今日热量粗估</div>
-          <div class="nutri-tip" id="nutri-tip">每餐按每种食材一份粗估，未按重量计算。来源覆盖率不代表摄入量达标。</div>
-        </div>
+      <div class="card-block" id="day-menu">
+        <div class="day-line"><h2>今天吃了什么</h2><button id="btn-manage-meal" class="link-btn">管理记录 ›</button></div>
+        <div id="today-meals"></div>
+        <button id="btn-add-meal" class="block-btn primary">＋ 记录一餐</button>
+        <div id="quick-foods" class="xm-chips"></div>
       </div>
-      <div class="card-block">
-        <div id="week"></div>
-        <details class="xm-panel"><summary>饮食日历 · 点亮的日期可查看记录</summary><div id="meal-month"></div></details>
-        <h2>📊 今日营养进度</h2>
+      <details id="today-analysis" class="xm-panel">
+        <summary>今日营养 <small id="nutri-kcal">—</small></summary>
+        <p><span id="nutri-score-label">营养来源覆盖率</span> <b id="nutri-score">—</b></p>
+        <p id="nutri-tip" class="tip">热量按每种食材一份粗估，未按重量计算。来源覆盖率不代表摄入量达标。</p>
         <div class="seg small" id="nutri-prog-seg">
           <button class="seg-btn active" data-cat="维生素">维生素</button>
           <button class="seg-btn" data-cat="矿物质">矿物质</button>
           <button class="seg-btn" data-cat="宏量">宏量</button>
         </div>
         <div id="nutri-progress" class="list"></div>
-      </div>
-      <div class="card-block" id="nutri-warn-block">
-        <h2>💡 暂未记录的营养来源</h2>
-        <div class="seg small" id="nutri-warn-seg">
-          <button class="seg-btn active" data-cat="维生素">维生素</button>
-          <button class="seg-btn" data-cat="矿物质">矿物质</button>
-          <button class="seg-btn" data-cat="宏量">宏量</button>
-        </div>
-        <div id="nutri-warn" class="list"></div>
-      </div>
-      <p class="tip">💡 输入「竹笋炒肉丝、米饭」即可预览。多道菜用顿号隔开，照片仅作记录。点击「解析并记录」或「保存记录」后计入当天统计。</p>
+        <div id="nutri-warn-block"><div id="nutri-warn" class="list"></div></div>
+      </details>
+      <details class="xm-panel" id="week-panel"><summary>近七天回顾 <small id="week-count"></small></summary><div id="week"></div></details>
+      <details class="xm-panel" id="calendar-panel"><summary>饮食日历</summary><div id="meal-month"></div></details>
     </section>
 
     <!-- 我的 -->
@@ -257,6 +245,12 @@
           <input id="custom-location" maxlength="24" placeholder="常用位置或分类默认位置">
           <button id="custom-save" class="link-btn">添加</button>
           <div id="custom-list" class="tip"></div>
+        </details>
+        <details class="xm-panel" id="data-check"><summary>数据检查与存储空间</summary>
+          <p class="tip">检查结果仅供核对。自定义位置会保留，疑似重复的批次不会自动合并。</p>
+          <button id="inspect-data" class="mini">重新检查</button>
+          <div id="data-report" role="status"></div>
+          <button id="clean-temp" class="link-btn" hidden>清理文字识别缓存</button>
         </details>
         <button id="gallery-check" class="block-btn">检查并修复图库</button>
         <p id="gallery-result" class="tip" role="status"></p>
@@ -555,11 +549,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=43"></script>
-  <script src="./js/db.js?v=43"></script>
-  <script src="./js/recipes.js?v=43"></script>
-  <script src="./js/nutrition.js?v=43"></script>
-  <script src="./js/spaces.js?v=43"></script>
-  <script src="./js/app.js?v=43"></script>
+  <script src="./js/knowledge.js?v=44"></script>
+  <script src="./js/db.js?v=44"></script>
+  <script src="./js/recipes.js?v=44"></script>
+  <script src="./js/nutrition.js?v=44"></script>
+  <script src="./js/spaces.js?v=44"></script>
+  <script src="./js/app.js?v=44"></script>
 </body>
 </html>

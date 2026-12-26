@@ -471,7 +471,7 @@ body:has(.sheet.show) { overflow:hidden; }
 
 /* 物品录入与分组 */
 #custom-location[hidden]{display:none}
-.location-row{display:grid;grid-template-columns:minmax(0,1fr) 104px;align-items:end;gap:8px;margin-bottom:12px}
+.location-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:end;gap:8px;margin-bottom:12px}
 #item-form .location-row label{margin:0}
 #item-form .location-row input,#item-form #loc-choice{height:44px}
 #item-form #loc-choice{width:100%;padding:0 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--primary);font-size:16px}
@@ -704,3 +704,14 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #move-extra>div{display:grid;grid-template-columns:minmax(0,1fr) 76px auto;gap:6px;align-items:center}
 #move-extra input{min-width:0}
 #move-routes button{white-space:normal;overflow-wrap:anywhere}
+
+#item-form .location-row>*{min-width:0;width:100%;overflow-wrap:anywhere}
+#item-form #item-loc{width:100%;resize:vertical;min-height:64px;overflow-wrap:anywhere;font:inherit;font-size:16px;color:var(--text);padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+
+#care-list details details{padding:9px 0;border-top:1px solid var(--line)}
+#care-list details details>div{display:flex;align-items:center;justify-content:space-between}
+#care-list button{white-space:normal;text-align:left;overflow-wrap:anywhere;min-height:40px}
+#care-list button+button{flex:none}
+#care-settings .two>*{min-width:0}
+#care-settings input{min-width:0;max-width:100%}
+#item-loc{field-sizing:content}

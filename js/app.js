@@ -220,7 +220,7 @@
       }
       gesture=null;
     },{passive:true});
-    $('item-unit').onchange = ()=>$('item-form').dataset.unitLocked='1';
+    $('item-unit').onchange = ()=>{ $('item-form').dataset.unitLocked='1';syncLimit(); };
     $('item-restock').onchange = updateRestockField;
     $('item-cat').onchange = () => {
       $('item-form').dataset.categoryLocked = '1';
@@ -232,7 +232,8 @@
       setLocation(e.target.value);
       e.target.selectedIndex = 0;
     };
-    $('item-loc').oninput = () => { $('place-hint').hidden=true; syncEntry($('item-loc').value); $('item-form').dataset.locationLocked = '1'; };
+    $('item-loc').addEventListener('input',()=>requestAnimationFrame(sizeLocation));
+    $('item-loc').oninput = () => { $('item-loc').value=$('item-loc').value.replace(/[\r\n]/g,''); $('place-hint').hidden=true; syncEntry($('item-loc').value); $('item-form').dataset.locationLocked = '1'; };
     syncEntry = Spaces.picker($('space-entry'), value=>{
       $('item-form').dataset.locationLocked='1';
       setLocation(value);
@@ -544,18 +545,25 @@
   }
   let syncEntry, syncFilter, spacePath='', unassigned=false;
   const placeKey=it=>JSON.stringify([it.category,it.name.trim().toLowerCase()]);
-  async function commitLocation(changes,item,action='') {
+  async function commitLocation(changes,item,action='',limits=state.settings.personal.limits) {
     const personal=state.settings.personal;
     const lastPlaces={...personal.lastPlaces};
     if (item.location) lastPlaces[placeKey(item)]=item.location;
     else delete lastPlaces[placeKey(item)];
-    await DB.commit([...changes,{store:'settings',put:{key:'personal',value:{...personal,lastPlaces}}}],action);
-    personal.lastPlaces=lastPlaces;
+    await DB.commit([...changes,{store:'settings',put:{key:'personal',value:{...personal,lastPlaces,limits}}}],action);
+    personal.lastPlaces=lastPlaces; personal.limits=limits;
+  }
+  function sizeLocation(){
+    const el=$('item-loc');
+    if(!el.clientWidth)return;
+    el.style.height='auto';
+    el.style.height=(el.scrollHeight+2)+'px';
   }
   function setLocation(value) {
     $('place-hint').hidden=true;
     $('item-loc').value = value || '';
     syncEntry?.(value || '');
+    sizeLocation();
   }
   function lastItem(name) {
     return state.items.filter(it=>it.name.trim().toLowerCase()===name.trim().toLowerCase())
@@ -612,6 +620,90 @@
     panel.querySelectorAll('input').forEach(input=>input.value=draft[input.name]??editing?.[input.name]??'');
     $('item-dates').parentElement.querySelector('summary').textContent = durable?'购买与使用信息 · 选填':'日期与提醒 · 选填';
   }
+  const careTypes=['更换','清洁','保养'];
+  const limitKey=i=>JSON.stringify([placeKey(i),i.unit]);
+  function syncLimit(){
+    const input=$('stock-limit'),key=limitKey({name:$('item-name').value,category:$('item-cat').value,unit:$('item-unit').value});
+    if(input.dataset.key===key)return;
+    input.dataset.key=key;
+    input.value=state.settings.personal.limits?.[key]??'';
+  }
+  function setupCare(it){
+    delete $('stock-limit').dataset.key;
+    $('care-inputs').innerHTML=careTypes.map((label,k)=>
+      '<div class="two"><label>'+label+'周期（天）<input type="number" min="1" max="36500" step="1" id="cycle-'+k+'"></label>'+
+      '<label>起算日<input type="date" id="since-'+k+'" max="'+todayStr()+'"></label></div><p class="tip" id="next-'+k+'"></p>').join('');
+    careTypes.forEach((label,k)=>{
+      const cycle=$('cycle-'+k),since=$('since-'+k),rule=it?.care?.[label];
+      cycle.value=rule?.days||'';
+      since.value=rule?.date||todayStr();
+      cycle.oninput=since.oninput=()=>{
+        $('next-'+k).textContent=cycle.value && cycle.validity.valid && since.value?'下次'+label+' · '+addDays(since.value,+cycle.value):'';
+      };
+      cycle.oninput();
+    });
+  }
+  function renderCare(){
+    const box=$('care-list'),groups=new Map(),stock=new Map();
+    box.replaceChildren();
+    function group(title){
+      if(!groups.has(title)) groups.set(title,[]);
+      return groups.get(title);
+    }
+    for(const it of state.items){
+      if(!(it.quantity>0))continue;
+      for(const label of careTypes){
+        const rule=it.care?.[label];
+        if(!rule?.date || !(rule.days>0))continue;
+        const due=addDays(rule.date,rule.days),left=daysLeft(due);
+        if(left<=7) group(label+'提醒').push({it,label,due,left});
+      }
+      const key=limitKey(it),limit=state.settings.personal.limits?.[key];
+      if(limit==null || daysLeft(effectiveExpiry(it))<0)continue;
+      if(!stock.has(key))stock.set(key,{it,limit,total:0});
+      stock.get(key).total+=Number(it.quantity);
+    }
+    for(const row of stock.values()){
+      row.total=Number(row.total.toPrecision(14));
+      if(row.total>row.limit)group('囤货预警').push(row);
+    }
+    for(const [title,entries] of groups){
+      const panel=document.createElement('details');
+      panel.className='xm-panel';
+      panel.innerHTML='<summary>'+title+' · '+entries.length+' 项</summary>';
+      for(const cat of new Set(entries.map(e=>e.it.category))){
+        const part=document.createElement('details'),list=entries.filter(e=>e.it.category===cat);
+        part.innerHTML='<summary>'+escapeHtml(cat)+' · '+list.length+' 项</summary>';
+        for(const {it,label,due,left,total,limit} of list.sort((a,b)=>a.left-b.left)){
+          const row=document.createElement('div'),edit=document.createElement('button');
+          edit.className='link-btn';
+          edit.textContent=it.name+' · '+(label?(it.location||'未定位')+' · '+due+(left<0?' 已逾期':left===0?' 今天':''):'库存 '+total+it.unit+' / 上限 '+limit+it.unit);
+          edit.onclick=()=>{openItemSheet(it.id);$('care-settings').open=true;$('care-settings').scrollIntoView({block:'center'});};
+          row.append(edit);
+          if(label){
+            const done=document.createElement('button');
+            done.className='link-btn';
+            done.textContent='已'+label;
+            done.onclick=async()=>{
+              if(done.disabled || !confirm('确认今天已'+label+'「'+it.name+'」？下次从今天起算。'))return;
+              done.disabled=true;
+              const care={...it.care,[label]:{...it.care[label],date:todayStr()}};
+              try{
+                await DB.commit([{store:'items',expect:it,put:{...it,care,updatedAt:Date.now()}}],'已'+label);
+                state.items=await DB.getAllItems();
+                renderReminders();
+                toast('下次'+label+' · '+addDays(todayStr(),care[label].days));
+              }catch{done.disabled=false;toast('未保存，请刷新重试');}
+            };
+            row.append(done);
+          }
+          part.append(row);
+        }
+        panel.append(part);
+      }
+      box.append(panel);
+    }
+  }
   function stockHelper(name) {
     const box=$('stock-helper');
     box.replaceChildren();
@@ -657,6 +749,7 @@
     const name = $('item-name').value.trim();
     const form = $('item-form');
     stockHelper(name);
+    syncLimit();
     itemFields(cat.id,name);
     if (!form.dataset.locationLocked) {
       const previous = state.items.filter(it=>it.name.trim().toLowerCase()===name.toLowerCase() && it.category===cat.id && it.location)
@@ -745,7 +838,7 @@
     for (const l of KB.locations) if (name.includes(l) || name.includes(l.split('-').pop())) { loc = l; break; }
     $('item-name').value = name.trim();
     $('item-qty').value = qty;
-    $('item-unit').value = unit;
+    $('item-unit').value = unit;syncLimit();
     $('item-cat').value = cat;
     suggestLocation();
     if (loc) setLocation(loc);
@@ -842,6 +935,7 @@
     f.reset();
     f.scrollTop = 0;
     $('item-open').max=todayStr();
+    setupCare(id&&!copy?state.items.find(i=>i.id===id):null);
     $('item-history').open=false;
     $('pack-panel').open=false;
     $('pack-total').textContent='';
@@ -897,6 +991,7 @@
     suggestLocation();
     previewArt();
     showSheet('sheet-item', true);
+    sizeLocation();
   }
 
   async function onItemSubmit(e) {
@@ -924,6 +1019,15 @@
       photo: f.dataset.photo || ''
     };
     $('type-details').querySelectorAll('input').forEach(input=>data[input.name]=input.value.trim());
+    data.care={};
+    for(const [k,label] of careTypes.entries()){
+      const days=$('cycle-'+k).valueAsNumber,date=$('since-'+k).value;
+      if(days && !date){$('care-settings').open=true;return toast('请填写'+label+'起算日');}
+      if(days)data.care[label]={date,days};
+    }
+    const limits={...state.settings.personal.limits};
+    if($('stock-limit').dataset.key===limitKey(data) && $('stock-limit').value==='')delete limits[limitKey(data)];
+    else if($('stock-limit').dataset.key===limitKey(data)) limits[limitKey(data)]=$('stock-limit').valueAsNumber;
     if(data.packSize && data.packKind===data.unit) return toast('请将上方单位改为瓶、盒等单件单位');
     if(!data.packSize && ($('pack-full').value || $('pack-loose').value)){
       $('pack-panel').open=true;return toast('请填写每包装几件');
@@ -943,17 +1047,18 @@
       const old = state.items.find(x => x.id === state.editingId);
       const updated = {...old,...data,updatedAt:Date.now()};
       const before=state.settings.personal.lastPlaces?.[placeKey(updated)];
-      await commitLocation([{store:"items",put:updated}],updated);
+      await commitLocation([{store:"items",put:updated,expect:old}],updated,"",limits);
       offerItemUndo(old,updated,null,before);
       toast('已更新');
     } else {
       const it = makeItem(data);
-      await commitLocation([{store:"items",put:it}],it);
+      await commitLocation([{store:"items",put:it}],it,"",limits);
       toast('已添加');
     }
     if (f.dataset.artChosen) await rememberPicture('item', data.name, data.art);
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
+    if($('view-reminders').classList.contains('active')) renderReminders();
     renderItems();
   }
 
@@ -963,6 +1068,7 @@
     await removeRecords('items',[state.editingId]);
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
+    if($('view-reminders').classList.contains('active')) renderReminders();
     renderItems();
   }
 
@@ -987,7 +1093,7 @@
   function sameLot(a,b){
     if((a.rootId||a.id)!==(b.rootId||b.id)) return false;
     const ignore=new Set(['id','rootId','quantity','location','updatedAt']);
-    return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>ignore.has(k)||a[k]===b[k]);
+    return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>ignore.has(k)||a[k]===b[k]||(k==='care' && JSON.stringify(a[k]||{})===JSON.stringify(b[k]||{})));
   }
   function openMove(id,opening=false) {
     const item=state.items.find(i=>i.id===id);
@@ -1776,8 +1882,8 @@
     const q = (state.recFilter || '').trim().toLowerCase();
     const frequency = $('cook-filter').value;
     let list = state.recipes.filter(r => {
-      const n = cookCount(r);
-      if ((frequency==='never' && n) || (frequency==='done' && !n) || (frequency==='often' && n<3)) return false;
+      const n = cookHabit(r)!=="还没做";
+      if ((frequency==='never' && n) || (frequency==='done' && !n) || (frequency==='often' && cookHabit(r)!=='常做')) return false;
       if ($('stage-filter').value && recipeStage(r)!==$('stage-filter').value) return false;
       if (!q) return true;
       if ([r.name, r.shareTitle, ...(r.tags || [])].join(' ').toLowerCase().includes(q)) return true;
@@ -1804,7 +1910,7 @@
     if (list.length) {
       grid.innerHTML = list.map(r => {
         const cover = (!r.cover && r.images && r.images.length) ? `<img src="${escapeHtml(r.images[0])}" alt="">` : dishArt(r, 'rec-cover');
-        return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))} · 做过 ${cookCount(r)} 次${r.rating?' · ★'+Number(r.rating):''}${r.level?' · '+escapeHtml(r.level):''}</div></div>`;
+        return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))} · ${cookHabit(r)}${r.rating?' · ★'+Number(r.rating):''}${r.level?' · '+escapeHtml(r.level):''}</div></div>`;
       }).join('');
       // 历史收藏的外链可能过期，封面加载失败时也使用菜品插画。
       grid.querySelectorAll('.rec-card').forEach((card, i) => {
@@ -1865,7 +1971,7 @@
     if(r.cookedAt) html='<p class="tip">上次下厨 · '+localDate(new Date(r.cookedAt))+'</p>'+html;
     const previous = lastCooked(r);
     if (previous) html = '<p class="tip">上次记餐 · ' + escapeHtml(previous) + '</p>' + html;
-    html = '<div class="cook-counter"><strong id="cook-total">做过 '+cookCount(r)+' 次</strong><button id="cook-minus" aria-label="减一次">−</button><button id="cook-plus">做了一次 ＋</button></div><p class="tip">单独统计下厨次数，记餐不会加次数。</p>'+html;
+    html = '<div class="cook-counter"><strong id="cook-total">'+cookHabit(r)+'</strong><button id="cook-minus" aria-label="撤销上次下厨">撤销</button><button id="cook-plus">今天做了</button></div><p class="tip">仅记录下厨，记餐独立。可在编辑中指定常做。</p>'+html;
     $('recipe-body').innerHTML = html;
     $('recipe-body').scrollTop=0;
     $('recipe-body').querySelectorAll('[data-locate]').forEach(button=>button.onclick=()=>{
@@ -1894,10 +2000,11 @@
         Object.assign(r,updated);
         renderRecipes();
         if ($('cook-total') === total) {
-          total.textContent = '做过 '+cookCount(r)+' 次';
+          total.textContent = cookHabit(r);
           $('cook-stage').textContent = recipeStage(r);
+          $('cook-stage').hidden=recipeStage(r)==='做过';
         }
-      } catch { toast('未能保存次数，请重试'); }
+      } catch { toast('未能保存下厨记录，请重试'); }
       finally {
         if ($('cook-total') === total) {
           $('cook-plus').disabled = false;
@@ -1906,6 +2013,7 @@
       }
     }
     const total = $('cook-total');
+    $('cook-stage').hidden=recipeStage(r)==='做过';
     $('cook-plus').onclick = ()=>adjustCount(1);
     $('cook-minus').onclick = ()=>adjustCount(-1);
     $('recipe-body').querySelectorAll('.rec-imgs img').forEach(img => {
@@ -1963,7 +2071,7 @@
       $('r-ing').value = (r.builtin ? recipeIngredientNames(r) : r.ingredients || []).join('\n');
       $('r-steps').value = (r.steps || []).join('\n');
       $('r-rating').value = r.rating||0; $('r-level').value = r.level||'';
-      $('r-count').value = cookCount(r);
+      $('r-habit').value = r.habit||'';
       $('r-stage').value = r.stage || '';
       $('r-note').value = r.note || '';
       $('r-tags').value = (r.tags || []).join(',');
@@ -2028,12 +2136,12 @@
     if (source && state.recipes.some(r => r.id !== id && r.source && sameSource(r.source, source)) &&
         !confirm('已经收藏过这个链接，仍要保存另一份吗？')) return;
     const original=state.recipes.find(r=>r.id===id);
-    const cookLog=(original?.cookLog||[]).slice(0,Number($('r-count').value)||0);
+    const cookLog=original?.cookLog||[];
     const rec = {
       rating:Number($('r-rating').value)||0,level:$('r-level').value,cookLog,cookedAt:cookLog.at(-1)||0,
       id: id || ('rc-' + Date.now() + Math.random().toString(36).slice(2, 6)),
       cover: $('recipe-edit-form').dataset.cover || '',
-      cookCount:Number($('r-count').value)||0, stage:$('r-stage').value, note:$('r-note').value.trim(),
+      cookCount:cookCount(original||{}),habit:$('r-habit').value, stage:$('r-stage').value, note:$('r-note').value.trim(),
       name, source, ingredients, steps, tags, images: editImages.slice(),
       shareTitle: $('recipe-edit-form').dataset.shareTitle || '',
       category: cat && cat !== 'auto' ? cat : '',
@@ -2558,9 +2666,23 @@
   function cookCount(r) {
     return Number.isSafeInteger(r.cookCount) && r.cookCount>0 ? r.cookCount : 0;
   }
+  function cookHabit(r){
+    if(r.habit==='often') return '常做';
+    if(r.habit==='done') return '做过';
+    const monday=new Date(todayStr()+'T00:00:00');
+    monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+    const start=localDate(monday),weeks=new Set();
+    for(const ts of r.cookLog||[]){
+      if(!Number.isFinite(ts)||ts>Date.now()) continue;
+      const week=Math.ceil((Date.parse(start)-Date.parse(localDate(new Date(ts))))/604800000);
+      if(week>=0 && week<8) weeks.add(week);
+    }
+    if(weeks.size>=3) return '常做';
+    return cookCount(r)||r.stage==='做过'?'做过':'还没做';
+  }
   function recipeStage(r) {
     if (r.stage) return r.stage;
-    if (cookCount(r)) return '做过';
+    if (cookHabit(r)!=='还没做') return '做过';
     return (r.steps || []).length ? '想做' : '待整理';
   }
   function splitShares(text) {
@@ -2790,6 +2912,7 @@
     return d==null?'':d<0?'已过期 '+(-d)+' 天':d===0?'今天到期':d+' 天后到期';
   }
   function renderReminders() {
+    renderCare();
     const expired=[],expiring=[],low=[],idle=[];
     const now=Date.now();
     let opened=0,sealed=0;
@@ -3029,7 +3152,7 @@
   function exportTable() {
     const tabs = [
       ['物品',['名称','分类','位置','数量','单位','价格','购买日期','开封日期','到期日期','备注'],state.items.map(i=>[i.name,i.category,i.location,i.quantity,i.unit,i.price,i.purchaseDate,i.openDate,i.expiryDate,i.note])],
-      ['菜谱',['名称','类别','制作次数','评分','难度','配料','步骤','来源','心得'],state.recipes.map(r=>[r.name,groupLabel(recipeGroup(r)),cookCount(r),r.rating||'',r.level,(r.ingredients||[]).join('、'),(r.steps||[]).join(' / '),r.source,r.note])],
+      ['菜谱',['名称','类别','下厨习惯','评分','难度','配料','步骤','来源','心得'],state.recipes.map(r=>[r.name,groupLabel(recipeGroup(r)),cookHabit(r),r.rating||'',r.level,(r.ingredients||[]).join('、'),(r.steps||[]).join(' / '),r.source,r.note])],
       ['饮食',['日期','餐次','原文','食物','热量估算下限 kcal','热量估算上限 kcal'],state.nutrition.map(n=>[n.date,n.meal,n.raw,(n.foods||[]).join('、'),...(n.foods?.length?kcalEstimate(n.foods):['',''])])],
       ['浪费',['日期','物品','分类','金额'],state.events.filter(e=>e.type==='waste').map(e=>[e.date,e.itemName,e.category,e.value])]
     ];

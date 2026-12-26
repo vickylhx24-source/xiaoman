@@ -96,6 +96,28 @@ async function test(){
  assert.equal((await lot()).find(i=>i.id===fresh.id).quantity,1);
  await detail(fresh.id);
  assert.match(await buyPage.textContent('#distribution'),/移动记录 · 3/);
+ await buyPage.click('#distribution form button');
+ await buyPage.click('[data-act=edit][data-id="'+fresh.id+'"]');
+ assert.ok((await buyPage.locator('#item-loc').boundingBox()).width>300);
+ const longPlace='卧室-白色推拉衣柜-左侧上层-冬季用品收纳筐-靠墙第二个透明收纳袋';
+ await buyPage.fill('#item-loc',longPlace);
+ await buyPage.waitForFunction(()=>{const el=document.querySelector('#item-loc');return el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth});
+ await buyPage.locator('.location-row').screenshot({path:path.join(root,'previews','location-full.png')});
+ await buyPage.fill('#item-loc',fresh.location);
+ await buyPage.click('#care-settings summary');
+ await buyPage.fill('#cycle-1','7');
+ await buyPage.fill('#since-1','2020-01-01');
+ await buyPage.fill('#stock-limit','4');
+ await buyPage.click('#item-form [type=submit]');
+ await buyPage.waitForSelector('#sheet-item',{state:'hidden'});
+ await buyPage.click('[data-view=reminders]');
+ assert.match(await buyPage.textContent('#care-list'),/清洁提醒/);
+ assert.match(await buyPage.textContent('#care-list'),/囤货预警/);
+ await buyPage.click('#care-list summary:has-text("清洁提醒")');
+ await buyPage.locator('#care-list details[open] details summary').first().click();
+ buyPage.once('dialog',d=>d.accept());
+ await buyPage.click('#care-list button:has-text("已清洁")');
+ await buyPage.waitForFunction(()=>!document.querySelector('#care-list').textContent.includes('2020-01'));
  await shoppingCtx.close();
 
  await snap('empty');
@@ -230,14 +252,15 @@ async function test(){
  await p.click('#r-fetch');
  await p.waitForSelector('#rec-mine-grid .rec-card');assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),2);
  await p.click('#rec-mine-grid .rec-card:first-child');
- for(const n of [1,2,1,2]){
-   await p.click(n===1 && (await p.textContent('#cook-total')).includes('2')?'#cook-minus':'#cook-plus');
-   await p.waitForFunction(n=>document.querySelector('#cook-total').textContent.includes(n+' 次'),n);
+ for(const selector of ['#cook-plus','#cook-plus','#cook-minus','#cook-plus']){
+   await p.click(selector);
+   await p.waitForSelector('#cook-plus:enabled');
+   assert.equal(await p.textContent('#cook-total'),'做过');
  }
  await p.click('#rd-edit');
- assert.equal(await p.inputValue('#r-count'),'2');
+ assert.equal(await p.inputValue('#r-habit'),'');
  await p.selectOption('#r-rating','5');await p.selectOption('#r-level','简单');
- await p.fill('#r-count','5');await p.selectOption('#r-cat','🍰 甜品');
+ await p.selectOption('#r-habit','often');await p.selectOption('#r-cat','🍰 甜品');
  await p.fill('#r-name','双皮奶');await p.selectOption('#r-stage','喜欢');await p.fill('#r-note','下次少放盐');
  await p.click('#recipe-edit-form [type=submit]');
  await p.waitForSelector('#sheet-recipe-edit:not(.show)',{state:'attached'});
@@ -245,7 +268,7 @@ async function test(){
  assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
  await p.selectOption('#stage-filter','');
  await p.selectOption('#cook-sort','most');
- assert.match(await p.locator('#rec-mine-grid .rec-card').first().textContent(),/双皮奶.*5 次/);
+ assert.match(await p.locator('#rec-mine-grid .rec-card').first().textContent(),/双皮奶.*常做/);
  await p.selectOption('#cook-filter','often');
  assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
  await p.click('#rec-mine-cat [data-cat="🍰 甜品"]');
@@ -430,7 +453,7 @@ async function test(){
  await p.waitForFunction(()=>document.querySelector('#items-list').textContent.includes('卧室-床头柜第二层'));
  await nav('recipes');await p.click('[data-seg=mine]');
  await p.selectOption('#cook-filter','often');
- assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*5 次/);
+ assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*常做/);
  await nav('items');
  const card=p.locator('#items-list .card').filter({hasText:'测试牙刷'});
  await card.locator('[data-act=more]').click();

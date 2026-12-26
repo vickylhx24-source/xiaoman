@@ -27,6 +27,10 @@ async function test(){
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));
  await nav('items');
+ const heading=p.locator('.stock-title').first();
+ await heading.click();
+ assert.equal(await p.locator('.stock-group').first().getAttribute('open'),null);
+ await heading.click();
  const stockCard=p.locator('#items-list .card').first();
  assert.ok(await stockCard.locator('.card-acts button:visible').count()<=2);
  await stockCard.locator('[data-act=more]').click();
@@ -328,7 +332,21 @@ async function test(){
  });
  await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/kcal/);
  await nav('items');
- await p.locator('#items-list .card').filter({hasText:'测试牙刷'}).locator('[data-act=edit]').click();
+ await p.click('#fab-add');
+ await p.locator('#stock-helper button').first().click();
+ assert.ok(await p.inputValue('#item-name'));
+ await p.fill('#item-name','测试牙刷');
+ assert.match(await p.textContent('#stock-helper'),/同名库存/);
+ assert.equal(await p.inputValue('#item-loc'),'卧室-床头柜第二层');
+ await p.click('#item-cancel');
+ const swipeStock=dx=>p.locator('#items-list .card').filter({hasText:'测试牙刷'}).evaluate((el,x)=>{
+   el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[new Touch({identifier:1,target:el,clientX:150,clientY:100})]}));
+   el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[new Touch({identifier:1,target:el,clientX:150+x,clientY:100})]}));
+ },dx);
+ await swipeStock(-90);
+ await p.click('#use-close');
+ await swipeStock(90);
+ await p.waitForSelector('#sheet-item.show');
  assert.equal(await p.inputValue('#item-loc'),'卧室-床头柜第二层');
  await p.fill('#item-loc','卫生间-镜柜');
  await p.click('#item-form [type=submit]');

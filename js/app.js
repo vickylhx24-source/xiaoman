@@ -213,7 +213,11 @@
     $('items-list').addEventListener('touchend',e=>{
       if(!gesture?.card || $('batch-tools').open) return;
       const t=e.changedTouches[0],dx=t.clientX-gesture.x;
-      if(Math.abs(dx)>52 && Math.abs(t.clientY-gesture.y)<30) toggleActions(gesture.card,dx<0);
+      if(Math.abs(dx)>52 && Math.abs(t.clientY-gesture.y)<30) {
+        const card=gesture.card;
+        if(card.classList.contains('expanded') && dx>0) toggleActions(card,false);
+        else (card.querySelector(dx<0?'[data-act=use]':'[data-act=edit]') || card.querySelector('[data-act=more]')).click();
+      }
       gesture=null;
     },{passive:true});
     $('item-unit').onchange = ()=>$('item-form').dataset.unitLocked='1';
@@ -608,11 +612,51 @@
     panel.querySelectorAll('input').forEach(input=>input.value=draft[input.name]??editing?.[input.name]??'');
     $('item-dates').parentElement.querySelector('summary').textContent = durable?'购买与使用信息 · 选填':'日期与提醒 · 选填';
   }
+  function stockHelper(name) {
+    const box=$('stock-helper');
+    box.replaceChildren();
+    box.hidden=true;
+    if(state.editingId) return;
+    if(!name){
+      const recent=new Set();
+      for(const it of [...state.items].sort((a,b)=>b.updatedAt-a.updatedAt)){
+        const key=it.name.trim().toLowerCase();
+        if(!key || recent.has(key)) continue;
+        recent.add(key);
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.textContent=it.name;
+        btn.onclick=()=>{
+          const input=$('item-name');
+          input.value=it.name;
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        box.append(btn);
+        if(recent.size===4) break;
+      }
+      if(!recent.size) return;
+      box.prepend('最近录入 ');
+    }else{
+      const totals=new Map();
+      let expired=0,count=0;
+      for(const it of state.items){
+        if(it.name.trim().toLowerCase()!==name.toLowerCase() || !(it.quantity>0)) continue;
+        if(statusOf(it).expired){expired++;continue;}
+        count++;
+        totals.set(it.unit,(totals.get(it.unit)||0)+Number(it.quantity));
+      }
+      if(!count && !expired) return;
+      const amount=[...totals].map(([unit,n])=>Number(n.toPrecision(14))+(unit||'')).join('、');
+      box.textContent=[count?'同名库存 '+amount+'（'+count+' 批）':'',expired?'已过期 '+expired+' 批':''].filter(Boolean).join(' · ');
+    }
+    box.hidden=false;
+  }
   function suggestLocation() {
     updateRestockField();
     const cat = KB.categoryById($('item-cat').value);
     const name = $('item-name').value.trim();
     const form = $('item-form');
+    stockHelper(name);
     itemFields(cat.id,name);
     if (!form.dataset.locationLocked) {
       const previous = state.items.filter(it=>it.name.trim().toLowerCase()===name.toLowerCase() && it.category===cat.id && it.location)
@@ -1124,12 +1168,13 @@
         if (!batches.has(it.name)) batches.set(it.name, []);
         batches.get(it.name).push(it);
       }
-      const cardsFor = batches => [...batches].map(([name,rows]) => rows.length === 1 ? cardHtml(rows[0]) :
-        '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(cardHtml).join('')+'</details>').join('');
+      const renderCard=it=>cardHtml(it,typeof key!=="number");
+      const cardsFor = batches => [...batches].map(([name,rows]) => rows.length === 1 ? renderCard(rows[0]) :
+        '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(renderCard).join('')+'</details>').join('');
       const cards=key===2 && items.length>5 ? byCategory(items).map(([category,rows])=>
         '<details class="xm-panel"><summary>'+escapeHtml(category)+' · '+rows.length+' 批 · '+expiryHint(rows[0])+'</summary>'+
-        rows.map(cardHtml).join('')+'</details>').join('') : cardsFor(batches);
-      return '<h3 class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+'</small></h3>'+cards;
+        rows.map(renderCard).join('')+'</details>').join('') : cardsFor(batches);
+      return '<details class="stock-group" open><summary class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+' 批</small></summary><div class="list">'+cards+'</div></details>';
     }).join('');
     box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1145,7 +1190,7 @@
     }));
   }
   function rank(it) { const s = statusOf(it); return { expired: 3, expiring: 2, low: 1, ok: 0 }[s.primary]; }
-  function cardHtml(it) {
+  function cardHtml(it,hideCategory) {
     const s = statusOf(it);
     const cat = KB.categoryById(it.category);
     let badges = '';
@@ -1169,7 +1214,7 @@
       ${photo}
       <div class="card-body">
         <div class="card-top"><button type="button" class="name" data-act="edit" data-id="${escapeHtml(it.id)}" aria-label="编辑${escapeHtml(it.name)}">${escapeHtml(it.name)}<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4"/></svg></button>${price}</div>
-        <div class="meta">${escapeHtml(it.category)} · ${escapeHtml(it.location || '未定位')}${member}</div>
+        <div class="meta">${hideCategory?'':escapeHtml(it.category)+' · '}${escapeHtml(it.location || '未定位')}${member}</div>
         <div class="meta">${it.quantity}${escapeHtml(it.unit)}${expLine}</div>
         <div class="badges">${badges}</div>
       </div>

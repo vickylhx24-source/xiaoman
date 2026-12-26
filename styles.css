@@ -680,3 +680,12 @@ button.dish-location,.other-stock summary{cursor:pointer}
 
 #use-form #use-meal-label{display:flex;align-items:center;gap:8px}
 #use-form #use-meal{margin:0;padding:0}
+
+.stock-group{min-width:0}
+.stock-group summary.stock-title{cursor:pointer;min-height:36px;margin:0;overflow-wrap:anywhere}
+.stock-group[open]>summary{margin-bottom:6px}
+.stock-title::-webkit-details-marker{display:none}
+.stock-title::after{content:'›';margin-left:auto;padding:0 8px}
+.stock-group[open]>.stock-title::after{transform:rotate(90deg)}
+#stock-helper{font-size:13px;color:var(--primary);overflow-wrap:anywhere}
+#stock-helper button{background:var(--soft);color:inherit;border:0;padding:8px 10px;border-radius:14px;margin:2px;max-width:100%;overflow-wrap:anywhere}

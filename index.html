@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=39">
+  <link rel="stylesheet" href="./styles.css?v=40">
 </head>
 <body>
   <header class="appbar">
@@ -367,6 +367,7 @@
     <div class="sheet-head"><h2 id="item-title">添加物品</h2><button id="item-cancel" class="x">✕</button></div>
     <form id="item-form" class="sheet-body">
       <label>名称 · 必填<input id="item-name" required placeholder="如：纯牛奶"></label>
+      <div id="stock-helper" aria-live="polite" hidden></div>
       <div id="existing-stock" role="status" hidden></div><div id="art-controls">
         <div class="art-row">
           <span id="art-preview"></span><img id="item-photo-preview" class="thumb" alt="物品照片" style="display:none">
@@ -542,11 +543,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=39"></script>
-  <script src="./js/db.js?v=39"></script>
-  <script src="./js/recipes.js?v=39"></script>
-  <script src="./js/nutrition.js?v=39"></script>
-  <script src="./js/spaces.js?v=39"></script>
-  <script src="./js/app.js?v=39"></script>
+  <script src="./js/knowledge.js?v=40"></script>
+  <script src="./js/db.js?v=40"></script>
+  <script src="./js/recipes.js?v=40"></script>
+  <script src="./js/nutrition.js?v=40"></script>
+  <script src="./js/spaces.js?v=40"></script>
+  <script src="./js/app.js?v=40"></script>
 </body>
 </html>

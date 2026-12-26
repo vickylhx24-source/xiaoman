@@ -3,3 +3,6 @@ node_modules/
 
 # 本地界面截图和测试预览
 /previews/
+/private/
+*.xlsx
+/.workbuddy/

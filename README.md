@@ -2,6 +2,8 @@
 
 ## 最新代码和目录
 
+维护入口见 [项目维护与第八期记录](docs/maintenance.md)。库存可按 8 个大分组或一级分类筛选，未识别的名称归入「其他」下的「待分类」。
+
 当前仓库的 main 分支包含完整应用。用 Git 查看最新提交并推送，图片和代码会一起更新。
 
 ```powershell
@@ -21,6 +23,9 @@ git push origin main
 | assets/docs/ | 二维码等说明图片 |
 | previews/ | 本地测试截图，不上传 |
 | scripts/ | 自动化测试与图标渲染 |
+| scripts/excel/ | 库存表生成和校验脚本 |
+| docs/ | 开发交接和分类说明 |
+| private/ | 本地库存工作簿、旧版归档和原始画稿，不上传 |
 | ocr/、recipe-proxy/ | 文字识别组件和可选菜谱代理 |
 | node_modules/ | 本地开发依赖，不上传 |
 

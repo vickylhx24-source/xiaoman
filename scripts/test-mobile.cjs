@@ -369,7 +369,7 @@ async function test(){
  await p.click('#art-picker summary');
  for (const [group,file] of [['摄影与办公','camera'],['家用小物','essentials'],['绿叶菜与根茎','vegetables'],['家务清洁','cleaning'],['个人护理','care']]) {
    await p.fill('#art-search',group);
-   assert.equal(await p.locator('#art-grid button').count(),25);
+   assert.equal(await p.locator('#art-grid button').count(),group==='个人护理'?44:25);
    await snap(file);
  }
  await p.fill('#art-search','早餐与面点');
@@ -411,15 +411,15 @@ async function test(){
  await p.waitForFunction(()=>document.querySelector('#art-grid img')?.naturalWidth>0);
  await snap('radishes');await p.click('#art-picker summary');
  await p.fill('#item-name','便携的小包纸巾');
- assert.equal(await p.inputValue('#item-cat'),'日用品');
+ assert.equal(await p.inputValue('#item-cat'),'纸品卫生');
  await p.waitForFunction(()=>document.querySelector('#art-preview img[src$="pocket-tissue.svg"]')?.naturalWidth>0);
  await p.fill('#art-search','纸巾');await snap('pocket');
  await p.fill('#item-name','黄萝卜');
- assert.equal(await p.inputValue('#item-cat'),'蔬菜肉类');
+ assert.equal(await p.inputValue('#item-cat'),'蔬菜菌菇');
  await p.waitForSelector('#art-preview img');
  await p.selectOption('#loc-choice','厨房-储物柜');
  await p.fill('#item-name','测试牙刷');
- assert.equal(await p.inputValue('#item-cat'),'日用品');
+ assert.equal(await p.inputValue('#item-cat'),'个人护理');
  assert.equal(await p.inputValue('#item-loc'),'厨房-储物柜');
  const cascade=p.locator('#space-entry select');
  await cascade.nth(0).selectOption('客厅');
@@ -450,9 +450,9 @@ async function test(){
  await p.fill('#item-loc','卧室-床头柜第二层');
  await p.click('#remember-place');
  await p.click('#my-places button:last-child');
- await p.selectOption('#item-cat','其他');
+ await p.selectOption('#item-cat' ,'其他物品');
  await p.fill('#item-name','我的牙刷');
- assert.equal(await p.inputValue('#item-cat'),'其他');
+ assert.equal(await p.inputValue('#item-cat') ,'其他物品');
  assert.equal(await p.inputValue('#item-loc'),'卧室-床头柜第二层');
  await p.fill('#item-name','测试牙刷');
  await p.click('#art-picker summary');await p.fill('#art-search','牙刷');
@@ -464,7 +464,7 @@ async function test(){
  await nav('home');await p.click('#quick-add');await p.fill('#item-name','测试牙刷');
  assert.equal(await p.getAttribute('#item-form','data-art'),art);
  assert.equal(await p.inputValue('#item-unit'),'支');
- assert.equal(await p.inputValue('#item-cat'),'其他');
+ assert.equal(await p.inputValue('#item-cat') ,'其他物品');
  assert.match(await p.textContent('#existing-stock'),/1支/);
  assert.equal(await p.locator('#loc-choice option[value="卧室-床头柜第二层"]').count(),1);
  await p.selectOption('#loc-choice','卧室-床头柜第二层');
@@ -524,6 +524,8 @@ async function test(){
  assert.match(await p.textContent('#rec-mine-grid'),/双皮奶.*常做/);
  await nav('items');
  const card=p.locator('#items-list .card').filter({hasText:'测试牙刷'});
+ const other=p.locator('#items-list > details').filter({has: p.locator('summary').filter({hasText:/^其他 ·/})});
+ if(!await card.isVisible()) await other.locator(':scope > summary').click();
  await card.locator('[data-act=more]').click();
  await card.locator('[data-act=used]').click();
  await p.waitForSelector('#undo-delete:has-text("已用完")');
@@ -581,14 +583,14 @@ async function test(){
  await mobile.waitForSelector('#env .ok');
  await mobile.goto(base);
  await mobile.click('#quick-add');
- for(const name of ['竹笋','相机','订书机','车厘子','水饺']){
+ for(const name of ['竹笋','相机','订书机','车厘子','水饺','剧本杀','收纳筐','冰箱贴','工具箱']){
    await mobile.fill('#item-name',name);
    await mobile.waitForFunction(()=>{const c=document.querySelector('#art-preview canvas');return c && c.offsetWidth>30 && c.getContext('2d').getImageData(0,0,144,144).data.some((v,i)=>i%4===0&&v<180);});
  }
  await mobile.screenshot({path:path.join(root,'previews','embedded.png')});
  await mobile.click('#item-cancel');await mobile.click('.nav-btn[data-view="me"]');
  await mobile.click('#gallery-check');
- await mobile.waitForFunction(()=>document.querySelector('#gallery-result').textContent.includes('在线可显示 38 / 38'));
+ await mobile.waitForFunction(()=>document.querySelector('#gallery-result').textContent.includes('在线可显示 39 / 39'));
  mobile.on('dialog',d=>d.accept());
  await mobile.click('#btn-sample');
  await mobile.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));

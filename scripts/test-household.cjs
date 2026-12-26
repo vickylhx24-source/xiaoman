@@ -23,6 +23,22 @@ async function run() {
   }
   const a = w.ui;
   await a.init();
+  assert.equal(el('item-cat').querySelectorAll('optgroup').length,8);
+  assert.equal(el('batch-category').querySelectorAll('optgroup').length,8);
+  const oldStock={id:'v7',name:'冰箱贴',category:'其他',quantity:2,unit:'个',location:'客厅-地面盒子'};
+  await w.DB.putItem(oldStock);
+  const [legacy]=await w.DB.getAllItems();
+  assert.equal(legacy.category,'其他物品');
+  assert.equal(legacy.location,oldStock.location);
+  await w.DB.commit([{store:'items',expect:legacy,put:{...legacy,category:'收藏纪念'}}],false);
+  a.state.items=await w.DB.getAllItems();
+  for(const [value,expected] of [['@group:兴趣收藏',1],['@group:居家生活',0],['收藏纪念',1],['全部',1]]){
+    el('filter-cat').value=value;
+    el('filter-cat').dispatchEvent(new w.Event('change'));
+    assert.equal(el('items-list').querySelectorAll('.card').length,expected);
+  }
+  await w.DB.deleteItem('v7');
+  a.state.items=await w.DB.getAllItems();
   for(const d of a.dishes) {
     assert(w.Nutri.parseFoods(d.label).length, d.label);
     assert(fs.existsSync(path.join(__dirname, '..','assets/recipes', d.sheet ? 'dish-'+d.sheet+'.webp' : 'dishes.webp')));
@@ -33,7 +49,7 @@ async function run() {
   for (const view of ['home','items','recipes','nutrition','me','stats','reminders']) a.showView(view);
   const today = a.todayStr();
   const check=(category,days)=>a.statusOf({category,quantity:1,expiryDate:a.addDays(today,days)});
-  for(const [cat,n] of Object.entries({水果:2,蛋奶:3,饮料:7,冷冻食品:14,其他:3})){
+  for(const [cat,n] of Object.entries({水果:2,蛋奶豆制品:3,饮料:7,速冻食品:14,其他物品:3})){
     assert(check(cat,n).expiring);
     assert(!check(cat,n+1).expiring);
     assert(check(cat,-1).expired);
@@ -49,7 +65,7 @@ async function run() {
   assert(!a.statusOf({...inUse,quantity:0}).stockLow);
   a.state.items.pop();
   assert(a.statusOf({...inUse,quantity:0}).stockLow);
-  assert(check('美妆',90).expiring && !check('美妆',91).expiring);
+  assert(check('美妆护肤',90).expiring && !check('美妆护肤',91).expiring);
   const cabinet=el('cabinet');
   for(const [room,units] of Object.entries(w.Spaces.rooms)){
     for(const [unit,spec] of Object.entries(units)){

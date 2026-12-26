@@ -18,7 +18,20 @@ vm.runInContext(read('js/app.js').replace('  // ---------- 启动 ----------',
   '  window.ui = {previewArt,renderGallery,illustrations,itemThumbnail};'), context);
 const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeSheet+'.webp' : './assets/items/' + art.sheet + '.' + (art.ext || 'webp');
 const { KB, ui } = context.window;
-assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 624);
+assert.equal(KB.groups.length,8);
+assert.equal(KB.groups.at(-1),'其他');
+assert.equal(KB.categories.length,37);
+assert.equal(new Set(KB.categories.map(c=>c.id)).size,37);
+for(const [name,id] of Object.entries({
+  冰箱贴:'收藏纪念',书籍:'书籍',笔记本:'文具本册',笔记本电脑:'数码设备',小摆件:'装饰摆件',
+  收纳盒:'收纳用品',剧本杀:'桌游娱乐',卷纸:'纸品卫生',便利贴:'文具本册',冷冻鸡胸肉:'肉禽',
+  冷冻虾:'水产海鲜',杏鲍菇:'蔬菜菌菇',蟹味菇:'蔬菜菌菇',眉笔:'美妆护肤',豆腐:'蛋奶豆制品'
+})) {
+  assert.equal(KB.classifyByName(name),id,name);
+  assert(KB.itemIllustration(name),name);
+}
+for(const a of KB.gallery)assert(KB.categories.some(c=>c.id===KB.classifyByName(a.label)),a.label);
+assert.equal(new Set(ui.illustrations.map(a => a.id)).size, 640);
 for (const art of KB.gallery) {
   assert.equal(KB.itemIllustration(art.label)?.id, art.id, art.label);
   assert(ui.itemThumbnail('', '', art.id).includes(artPath(art)));
@@ -29,7 +42,7 @@ for (const [name, label] of Object.entries({
   洋芋:'土豆', 马铃薯:'土豆', 西红柿:'番茄', 番茄酱:'番茄酱', 苹果手机:'手机',
   '儿童牙刷':'牙刷', 'T 恤':'衣服', '纯牛奶':'牛奶', '洗衣液':'洗衣液'
 })) assert.equal(KB.itemIllustration(name)?.label, label, name);
-for (const [name,category] of Object.entries({车厘子:'水果',牛奶:'蛋奶',鸡蛋:'蛋奶',竹笋:'蔬菜肉类',牙刷:'日用品',羽绒服:'衣物床品',口红:'美妆',炒锅:'厨具',未知物品:'其他'})) assert.equal(KB.classifyByName(name),category,name);
+for (const [name,category] of Object.entries({车厘子:'水果',牛奶:'蛋奶豆制品',鸡蛋:'蛋奶豆制品',竹笋:'蔬菜菌菇',牙刷:'个人护理',羽绒服:'衣物',口红:'美妆护肤',炒锅:'厨具餐具',未知物品:'待分类'})) assert.equal(KB.classifyByName(name),category,name);
 for (const name of ['胡萝卜','黄萝卜','白萝卜']) assert.equal(KB.itemIllustration(name).label,name);
 for (const [name,expected] of Object.entries({
   冬笋:'竹笋',西芹:'芹菜',新鲜蟹味菇:'蟹味菇',鱼丸:'鱼丸',花生油:'食用油',番石榴:'番石榴',
@@ -59,7 +72,7 @@ ui.renderGallery();
 assert(field('art-grid').innerHTML.includes('土豆'));
 field('art-search').value = '';
 ui.renderGallery();
-assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 624);
+assert.equal(field('art-grid').innerHTML.match(/data-art=/g).length, 640);
 const data = field('item-form').dataset;
 data.photo = 'photo';
 ui.previewArt();

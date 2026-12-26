@@ -2,7 +2,7 @@
  * 仅作为录入时的智能默认值，用户可随时覆盖。 */
 window.KB = (function () {
   // 分类：图标 / 末开封默认保质期(天, null=不默认) / 默认位置
-  const categories = [
+  const legacy = [
     { id: '零食', icon: '🍪', shelf: 180, loc: '客厅-储物架' },
     { id: '饮料', icon: '🥤', shelf: 365, loc: '冰箱-冷藏室' },
     { id: '蔬菜肉类', icon: '🥩', shelf: 5, loc: '冰箱-冷藏室' },
@@ -222,6 +222,100 @@ window.KB = (function () {
   ].map(([label,pattern],index)=>({
     id:'drinks-'+index,sheet:['wanglaoji','wahaha-ad','assam'][index],single:true,label,pattern,category:'饮料',group:'主食与饮料'
   })));
+  const layouts = {
+    食品饮食:'蔬菜菌菇🥬 肉禽🥩 水产海鲜🦐 水果🍎 蛋奶豆制品🥚 粮油主食🍚 调料🧂 零食🍪 饮料🥤 速冻食品🧊',
+    居家生活:'家庭清洁🧹 纸品卫生🧻 家居用品🏠 收纳用品🧺 厨具餐具🍳 五金工具🔧',
+    个护健康:'个人护理🪥 美妆护肤💄 医药健康💊',
+    衣物家纺:'衣物👕 鞋包配饰👟 家纺床品🛏',
+    学习办公:'书籍📚 文具本册📓 证件资料📄 办公用品📎',
+    兴趣收藏:'收藏纪念🎁 装饰摆件🧸 桌游娱乐🎲 手工创作🎨 运动户外🏸',
+    数码电器:'数码设备📱 电子配件🔌 家用电器🔋 摄影器材📷',
+    其他:'待分类❔ 其他物品📦'
+  };
+  const groups=Object.keys(layouts);
+  const legacyIds={
+    蔬菜菌菇:'蔬菜肉类',肉禽:'蔬菜肉类',水产海鲜:'蔬菜肉类',蛋奶豆制品:'蛋奶',粮油主食:'粮油',速冻食品:'冷冻食品',
+    个人护理:'日用品',家庭清洁:'日用品',纸品卫生:'日用品',家居用品:'日用品',厨具餐具:'厨具',
+    美妆护肤:'美妆',医药健康:'医药',衣物:'衣物床品',鞋包配饰:'衣物床品',家纺床品:'衣物床品',
+    数码设备:'数码文具',电子配件:'数码文具',摄影器材:'数码文具',文具本册:'数码文具',办公用品:'数码文具',
+    其他物品:'其他'
+  };
+  const categories=groups.flatMap(group=>layouts[group].split(' ').map(token=>{
+    const id=token.match(/^[一-鿿]+/)[0],icon=token.slice(id.length);
+    const base=legacy.find(c=>c.id===(legacyIds[id]||id));
+    return {shelf:null,loc:'',...base,id,icon,group};
+  }));
+  const groupOf=id=>categories.find(c=>c.id===id)?.group||'其他';
+  const special=[
+    ['收藏纪念',/冰箱贴|明信片|纪念品|徽章|票根|盲盒|潮玩|纪念币/],
+    ['桌游娱乐',/剧本杀|桌游|扑克|拼图|卡牌|棋牌/],
+    ['装饰摆件',/摆件|装饰画|毛绒|玩偶|花瓶|香薰/],
+    ['书籍',/书籍|图书|小说|读物|教科书|漫画|绘本|杂志|教材|工具书|^书$/],
+    ['证件资料',/合同|证件|护照|身份证|保修卡|发票|档案|说明书/],
+    ['运动户外',/瑜伽|帐篷|哑铃|跳绳|球拍|露营/],
+    ['手工创作',/画笔|画布|水彩|颜料|手工材料|毛线/],
+    ['收纳用品',/收纳|整理箱|压缩袋|分隔盒|置物架|挂钩|衣架/],
+    ['摄影器材',/相机|镜头|摄影|三脚架|气吹|微单|单反/],
+    ['五金工具',/螺丝|卷尺|工具箱|扳手|电钻|钳子|锤子|手电筒|灯泡/],
+    ['家用电器',/吹风机|电饭煲|搅拌机|电子秤|洗衣机|空调机|电磁炉|小夜灯|微波炉|^冰箱$|电视机/],
+    ['数码设备',/笔记本电脑|笔电|手机$|平板电脑|电脑$|电子书/],
+    ['电子配件',/电池|充电|耳机|插线板|键盘|鼠标|数据线|内存卡|读卡器|硬盘|u盘/i],
+    ['文具本册',/笔记本|手账|手帐|便签|笔芯|笔袋|笔$|橡皮|修正带|卷笔刀|圆规|尺子/],
+    ['办公用品',/文件夹|订书|起钉|回形针|长尾夹|打孔器|计算器|胶带|胶棒|剪刀/],
+    ['鞋包配饰',/行李箱|旅行箱|背包|手提包|帽子|围巾|拖鞋|运动鞋|手套$|项链|耳环|鞋子/],
+    ['家纺床品',/枕头|枕套|床单|被子|被套|毛毯|床垫/],
+    ['家庭清洁',/刷锅海绵|洗洁精|洗碗|清洁|扫把|拖把|马桶刷|抹布|百洁布|垃圾袋|消毒液|洗衣|柔顺剂|洁厕|油污|漂白|疏通|钢丝球|簸箕|掸子|除尘|鞋刷|粘毛器/],
+    ['纸品卫生',/纸巾$|抽纸|卫生纸|湿巾|卫生巾|护垫|棉条|厨房纸|柔巾|洗脸巾/],
+    ['个人护理',/牙刷|牙膏|牙线|冲牙|漱口|剃须|刮胡|洗发|护发|沐浴|香皂|毛巾|浴巾|浴帽|浴球|搓澡|梳子|洗手液|隐形眼镜|护理液|指甲剪|棉签|发夹|发圈/],
+    ['美妆护肤',/卸妆棉|洗面奶/],
+    ['家居用品',/钥匙|雨伞|雨衣|闹钟|针线盒|晾衣夹|纸巾盒|地垫|脸盆|水桶|垃圾桶|除湿|驱蚊/]
+  ];
+  const fresh=n=>/菇|菌/.test(n)?'蔬菜菌菇':/豆腐|千张|腐竹|豆干|豆皮|豆制品|豆浆粉/.test(n)?'蛋奶豆制品':
+    /鱼|虾|蟹(?!味菇)|蛤|贝|牡蛎|鲍|章鱼|海参|海鲜|水产|生蚝/.test(n)?'水产海鲜':
+    /肉|猪|牛(?!蒡)|羊(?!肚菌)|鸡(?!毛菜|腿菇|枞)|鸭|鹅|排骨|里脊|培根|香肠|火腿|鹌鹑|腊肠/.test(n)?'肉禽':'蔬菜菌菇';
+  function classifyByName(name){
+    const n=String(name||'').replace(/\s+/g,'');
+    const old=legacyClassify(n);
+    const art=itemIllustration(n);
+    if(art?.sheet==='leisure') return art.category;
+    if(/眉笔|眼线笔|唇笔/.test(n))return '美妆护肤';
+    if(/清洁手套/.test(n))return '家庭清洁';
+    if(/鸡腿菇|鸡枞菌/.test(n))return '蔬菜菌菇';
+    const match=special.find(([,re])=>re.test(n))||
+      (art&&special.find(([,re])=>re.test(art.label)));
+    if(match)return match[0];
+    if(old==='冷冻食品'&&/冷冻|速冻/.test(n)&&!/冰淇淋|雪糕|冰棍|饺|汤圆|馄饨/.test(n)){
+      const base=classifyByName(n.replace(/冷冻|速冻/g,''));
+      if(['蔬菜菌菇','肉禽','水产海鲜','水果','蛋奶豆制品'].includes(base))return base;
+    }
+    if(old==='蔬菜肉类'||(old==='其他'&&/豆腐|肉|海鲜|鱼|虾|鸡胸|排骨/.test(n)))return fresh(art?.label||n);
+    return ({母婴:'其他物品',其他:'待分类',日用品:'家居用品',数码文具:'办公用品',衣物床品:'衣物'})[old]||
+      categories.find(c=>legacyIds[c.id]===old)?.id||old;
+  }
+  // Resolve historical IDs on read. Leave original database rows intact until edited.
+  function resolveCategory(id,name){
+    if(!id)return '待分类';
+    if(!legacy.some(c=>c.id===id)||categories.some(c=>c.id===id))return id;
+    if(id==='其他')return '其他物品';
+    if(id==='母婴')return '其他物品';
+    const chosen=classifyByName(name);
+    if(id==='蔬菜肉类')return ['肉禽','水产海鲜','蛋奶豆制品','蔬菜菌菇'].includes(chosen)?chosen:fresh(name||'');
+    if(['日用品','衣物床品','数码文具','厨具'].includes(id)&&chosen!=='待分类'&&groupOf(chosen)!=='食品饮食')return chosen;
+    return categories.find(c=>legacyIds[c.id]===id)?.id||'其他物品';
+  }
+  const normalize=row=>({...row,category:resolveCategory(row.category,row.name||row.itemName)});
+  [
+    ['冰箱贴','收藏纪念',/冰箱贴|冰箱磁贴/],['书籍','书籍',/书籍|图书|小说|教材|绘本|工具书|^书$/],
+    ['小摆件','装饰摆件',/摆件|摆饰/],['剧本杀','桌游娱乐',/剧本杀|桌游/],
+    ['收纳筐','收纳用品',/收纳[筐篮]/],['收纳袋','收纳用品',/收纳袋|压缩袋/],
+    ['合同','证件资料',/合同|档案|协议书/],['护照','证件资料',/护照/],
+    ['扑克牌','桌游娱乐',/扑克|卡牌/],['拼图','桌游娱乐',/拼图/],
+    ['毛绒玩具','装饰摆件',/毛绒|玩偶/],['装饰画','装饰摆件',/装饰画|挂画/],
+    ['水彩画具','手工创作',/画笔|水彩|颜料/],['瑜伽垫','运动户外',/瑜伽垫/],
+    ['行李箱','鞋包配饰',/行李箱|旅行箱/],['工具箱','五金工具',/工具箱/]
+  ].forEach(([label,category,pattern],index)=>gallery.push({
+    label,category,pattern,index,grid:4,sheet:'leisure',id:'leisure-'+index,group:groupOf(category)
+  }));
   const exactArt = new Map(gallery.map(a=>[a.label,a]));
   // 单字和宽泛名称只作整词匹配，避免“水”抢占“洗发水”等名称。
   const aliases = {
@@ -256,7 +350,7 @@ window.KB = (function () {
     return best;
   }
 
-  function classifyByName(name) {
+  function legacyClassify(name) {
     const n = (name || '').toLowerCase().replace(/\s+/g,'');
     if (!n) return '其他';
     if (/速冻|冷冻|冰淇淋|雪糕|冰棍|水饺|饺子|汤圆/.test(n)) return '冷冻食品';
@@ -302,5 +396,5 @@ window.KB = (function () {
     return categories.find(c => c.id === id) || categories[categories.length - 1];
   }
 
-  return { categories, afterOpen, units, locations, gallery, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
+  return { groups,groupOf,legacyIds,normalize,resolveCategory,legacyClassify,categories, afterOpen, units, locations, gallery, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
 })();

@@ -49,7 +49,7 @@ window.DB = (function () {
   function putItem(it) { return store(S.items, 'readwrite').then(s => done(s.put(it))); }
   function getAllItems() {
     return store(S.items, 'readonly').then(s => done(s.getAll())).then(arr =>
-      (arr || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+      (arr || []).map(window.KB.normalize).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
   }
   function deleteItem(id) { return store(S.items, 'readwrite').then(s => done(s.delete(id))); }
   function clearItems() { return store(S.items, 'readwrite').then(s => done(s.clear())); }
@@ -103,7 +103,8 @@ window.DB = (function () {
       tx.oncomplete=()=>{resolve();DB.onchange?.(events);};
       tx.onabort=()=>reject(new Error(conflict?'库存已变动，请刷新后重试':'写入失败'));
       function write(c,target,before){
-        if(c.expect && JSON.stringify(before)!==JSON.stringify(c.expect)){
+        const comparable=row=>row && c.store==='items' ? window.KB.normalize(row) : row;
+        if(c.expect && JSON.stringify(comparable(before))!==JSON.stringify(comparable(c.expect))){
           conflict=true;tx.abort();return;
         }
         const after=c.put||c.add;

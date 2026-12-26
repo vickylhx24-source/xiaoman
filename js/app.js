@@ -40,7 +40,7 @@
   // ---------- 预警引擎 ----------
   function needsRestock(it) {
     if (it.restock === 'off') return false;
-    return it.restock === 'on' || it.category === '日用品' || (!it.restock && Number(it.lowThreshold)>0);
+    return it.restock === 'on' || ['日用品','家庭清洁','个人护理','纸品卫生'].includes(it.category) || (!it.restock && Number(it.lowThreshold)>0);
   }
   function updateRestockField() {
     const enabled = needsRestock({restock:$('item-restock').value,category:$('item-cat').value});
@@ -151,6 +151,7 @@
     const member = await DB.getSetting('member');
     if (adv != null) state.settings.advanceDays = adv;
     state.settings.categoryDays=(await DB.getSetting('categoryDays')) ?? {...defaultWindows};
+    migrateReminderDays(state.settings.categoryDays);
     state.settings.useCategoryDays=(await DB.getSetting('useCategoryDays')) ?? (adv==null);
     if (theme) state.settings.theme = theme;
     if (notify != null) state.settings.notify = notify;
@@ -543,12 +544,19 @@
   function showSheet(id, show) { $(id).classList.toggle('show', show); }
 
   // ---------- 下拉框构建 ----------
+  function categoryOptions(filter=false) {
+    return KB.groups.map(group=>{
+      const items=KB.categories.filter(c=>KB.groupOf(c.id)===group);
+      const all=filter?'<option value="@group:'+group+'">全部 · '+group+'</option>':'';
+      return '<optgroup label="'+group+'">'+all+items.map(c=>'<option value="'+escapeHtml(c.id)+'">'+escapeHtml(c.icon)+' '+escapeHtml(c.id)+'</option>').join('')+'</optgroup>';
+    }).join('');
+  }
   function buildCategoryFilter() {
-    const cats = ['全部', ...KB.categories.map(c => c.id)];
-    $('filter-cat').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${c==='全部'?'全部分类':escapeHtml(c)}</option>`).join('');
+    $('filter-cat').innerHTML='<option value="全部">全部分类</option>'+categoryOptions(true);
+    $('custom-group').replaceChildren(...KB.groups.map(g=>new Option(g,g)));$('custom-group').value='其他';
   }
   function buildCatSelect() {
-    $('item-cat').innerHTML = KB.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.id)}</option>`).join('');
+    $('item-cat').innerHTML=categoryOptions();
   }
   let syncEntry, syncFilter, spacePath='', unassigned=false;
   const placeKey=it=>JSON.stringify([it.category,it.name.trim().toLowerCase()]);
@@ -578,7 +586,7 @@
   }
   function itemFields(category,name) {
     const tool = /卷尺|针线盒|螺丝刀|扳手|钳子|锤子|剪刀|电钻|工具箱/.test(name);
-    const durable = tool || ['衣物床品','数码文具','厨具'].includes(category);
+    const durable = tool || ['衣物家纺','数码电器','兴趣收藏','学习办公'].includes(KB.groupOf(category))||['收纳用品','厨具餐具','五金工具'].includes(category);
     const editing = state.items.find(it=>it.id===state.editingId);
     const same = state.items.filter(it=>it.id!==state.editingId && it.quantity>0 && it.name.trim().toLowerCase()===name.toLowerCase());
     const history=$('item-history');
@@ -618,9 +626,9 @@
     if (panel.dataset.category===kind) return;
     panel.dataset.category=kind;
     const fields = [['purchaseDate','购买日期','date']];
-    if(category==='数码文具') fields.push(['warranty','保修截止日期','date'],['accessories','配件']);
-    if(category==='衣物床品') fields.push(['season','季节'],['color','颜色']);
-    if(tool || category==='厨具') fields.push(['borrower','借给谁']);
+    if(KB.groupOf(category)==='数码电器') fields.push(['warranty','保修截止日期','date'],['accessories','配件']);
+    if(KB.groupOf(category)==='衣物家纺') fields.push(['season','季节'],['color','颜色']);
+    if(tool || category==='厨具餐具') fields.push(['borrower','借给谁']);
     const draft = $('item-form').typeDraft;
     panel.querySelectorAll('input').forEach(input=>draft[input.name]=input.value);
     panel.innerHTML=fields.map(([key,label,type])=>'<label>'+label+'<input name="'+key+'" type="'+(type||'text')+'"></label>').join('');
@@ -927,7 +935,7 @@
     const now=Date.now();
     return Object.assign({
       id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-      name: '', category: '其他', location: '', quantity: 1, unit: '个',
+      name: '', category: KB.classifyByName(o?.name), location: '', quantity: 1, unit: '个',
       lowThreshold: '', openDate: '', expiryDate: '', shelfAfterOpen: '',
       barcode: '', price: '', photo: '', note: '', member: state.settings.member,
       createdAt: now, updatedAt: now
@@ -987,7 +995,7 @@
     } else {
       $('item-title').textContent = '添加物品';
       $('item-del').style.display = 'none';
-      $('item-cat').value = '其他';
+      $('item-cat').value = '待分类';
     }
     if(copy){
       state.editingId=null;
@@ -1445,7 +1453,7 @@
       : Spaces.matches(i.location,spacePath));
     if (spacePath) list=list.filter(i=>i.quantity>0);
     if (unassigned) list=list.filter(i=>!Spaces.describe(i.location).level);
-    if (f.cat !== '全部') list = list.filter(i => i.category === f.cat);
+    if (f.cat !== '全部') list = list.filter(i => f.cat.startsWith('@group:') ? KB.groupOf(i.category)===f.cat.slice(7) : i.category===f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
     if (f.q) list = list.filter(matchText);
     if (f.status === 'expired') list = list.filter(i => statusOf(i).expired);
@@ -1463,7 +1471,7 @@
       if (!groups.has(key)) groups.set(key,[]);
       groups.get(key).push(item);
     }
-    box.innerHTML = [...groups].map(([key,items]) => {
+    const renderStockGroup=([key,items])=>{
       const label = typeof key === 'number' ? ['','需要补货','临近到期','已过期'][key] : key;
       const batches = new Map();
       for (const it of items) {
@@ -1478,6 +1486,16 @@
         '<details class="xm-panel"><summary>'+escapeHtml(category)+' · '+rows.length+' 批 · '+expiryHint(rows[0])+'</summary>'+
         rows.map(renderCard).join('')+'</details>').join('') : cardsFor(batches);
       return '<details class="stock-group" open><summary class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+' 批</small></summary><div class="list">'+cards+'</div></details>';
+    };
+    const sections=[...groups];
+    const expanded=new Set([...box.querySelectorAll('details[data-family][open]')].map(el=>el.dataset.family));
+    const alerts=sections.filter(([key])=>typeof key==='number').map(renderStockGroup);
+    const normal=sections.filter(([key])=>typeof key==='string');
+    box.innerHTML=alerts.join('')+KB.groups.map(group=>{
+      const rows=normal.filter(([key])=>KB.groupOf(key)===group);
+      if(!rows.length)return '';
+      const open=group!=='其他'||expanded.has(group)||f.cat!=='全部'||f.q||spacePath;
+      return '<details class="xm-panel" data-family="'+group+'" '+(open?'open':'')+'><summary>'+group+' · '+rows.reduce((sum,[,items])=>sum+items.length,0)+' 批</summary>'+rows.map(renderStockGroup).join('')+'</details>';
     }).join('');
     box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1680,7 +1698,7 @@
       tools: [3,29,54,78,100], protein: [0,25,50,75,100], wardrobe: [0,26,52,76,100]
     };
     const x = (art.index % grid) * 100;
-    const y = grid===2 ? row*100 : 4*(offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
+    const y = grid!==5 ? row*100 : 4*(offset[art.sheet] || [1.4,26.4,51,75.8,100])[row];
     return '<span class="category-art thumb"><span class="sprite-window" data-label="'+escapeHtml(art.label)+'"><img class="item-sprite" loading="'+(lazy?'lazy':'eager')+'" alt="'+escapeHtml(art.label)+'" src="./assets/'+file+'" data-grid="'+grid+'" style="width:'+grid*100+'%;height:'+grid*100+'%;left:-'+x+'%;top:-'+y+'%"></span></span>';
   }
 
@@ -1711,12 +1729,17 @@
       ? '已选 · ' + artById.get(art).label : '自动 · ' + (KB.itemIllustration(name)?.label || category);
   }
 
+  const artCategories=new Map();
   function renderGallery() {
     const q = $('art-search').value.toLowerCase().replace(/\s+/g,'');
     const matched = q && KB.itemIllustration(q);
     let html = '', group = '';
     for (const art of illustrations) {
-      if (q && matched!==art && ![art.label, art.group, art.category || '', art.pattern?.source || ''].some(t => t.toLowerCase().includes(q))) continue;
+      if (q && matched!==art) {
+        if(!artCategories.has(art.id))artCategories.set(art.id,KB.classifyByName(art.label));
+        const id=artCategories.get(art.id);
+        if(![art.label,art.group,id,KB.groupOf(id),art.category||'',art.pattern?.source||''].some(t=>t.toLowerCase().includes(q)))continue;
+      }
       if (group !== art.group) {
         group = art.group;
         html += '<strong>' + group + '</strong>';
@@ -1728,6 +1751,7 @@
   }
 
   function categoryArt(name, cls) {
+    name=KB.legacyIds?.[name]||name;
     const [x,y,w,h=w] = Object.hasOwn(artFrames,name) ? artFrames[name] : artFrames.其他;
     const side = Math.max(w,h);
     const style = 'width:' + 90*w/side + '%;height:' + 90*h/side +
@@ -3023,7 +3047,7 @@
       else if(s.expiring) expiring.push(it);
       if(s.stockLow) low.push(it);
       if(it.quantity>0) s.opened?opened++:sealed++;
-      const days=['饮料','零食','蛋奶','水果','粮油','蔬菜肉类','冷冻食品'].includes(it.category)?30:90;
+      const days=(KB.groupOf(it.category)==='食品饮食'||['蛋奶','粮油','蔬菜肉类','冷冻食品'].includes(it.category))?30:90;
       if(it.quantity>0 && !s.expired && !s.expiring && now-(it.updatedAt||it.createdAt)>=days*86400000) idle.push(it);
     }
     const panel=$('idle-stock');
@@ -3476,6 +3500,7 @@
         await DB.commit(changes,false);
         clearTimeout(undoTimer); $('undo-delete').hidden=true; $('undo-delete').onclick=null;
         state.settings = settings; state.nutritionProfile = profile;
+        migrateReminderDays(settings.categoryDays);
         updateChoices(); applyTheme(); buildMemberSelect(); buildMemberFilter();
         state.items = await DB.getAllItems(); markCalDirty();
         state.shopping = await DB.getAllShopping();
@@ -3507,7 +3532,7 @@
     const map = { '零食': '#f4a259', '饮料': '#5b8e7d', '蔬菜肉类': '#e07a5f', '水果': '#ef8354', '粮油': '#c9a227',
       '调料': '#9c6644', '蛋奶': '#f2cc8f', '冷冻食品': '#6096ba', '日用品': '#577590', '母婴': '#c98bb9',
       '医药': '#e63946', '美妆': '#d670a3', '其他': '#8d99ae' };
-    return map[cat] || '#8d99ae';
+    return map[KB.legacyIds[cat]||cat] || '#8d99ae';
   }
   function setupCanvas(c) {
     const dpr = window.devicePixelRatio || 1;
@@ -3574,7 +3599,7 @@
       { name: '饼干', category: '零食', location: '零食柜', quantity: 2, unit: '袋', expiryDate: addDays(t, 10), price: 9 },
       { name: '苹果', category: '水果', location: '果篮', quantity: 5, unit: '个', expiryDate: addDays(t, 5), price: 10 },
       { name: '矿泉水', category: '饮料', location: '储物间', quantity: 1, unit: '箱', lowThreshold: 1, price: 30 }
-    ];
+    ].map(KB.normalize);
   }
   async function clearSamples() {
     const items = state.items.filter(it => {
@@ -3685,7 +3710,7 @@
     $('quick-foods').onclick = e => { if (e.target.matches('button')) openNutriSheet(null,e.target.textContent); };
   }
   function canUse(it,name) {
-    if (!name || !(it.quantity > 0) || statusOf(it).expired || ['日用品','医药','美妆','衣物床品','厨具','数码文具'].includes(it.category)) return false;
+    if (!name || !(it.quantity > 0) || statusOf(it).expired || (KB.groupOf(it.category)!=='食品饮食'&&!['蛋奶','粮油','蔬菜肉类','冷冻食品'].includes(it.category))) return false;
     const item = it.name.trim().toLowerCase();
     if (item === name) return true;
     const a = Nutri.parseFoods(item), b = Nutri.parseFoods(name);
@@ -3828,7 +3853,7 @@
     const form=$('use-form'),qty=$('use-qty'),button=form.querySelector('[type=submit]');
     form.reset();
     $('use-info').innerHTML=itemThumbnail(it.name,it.category,it.art,true)+'<div><b>'+escapeHtml(it.name)+'</b><br>'+escapeHtml((it.location||'未定位')+' · '+it.quantity+it.unit)+'</div>';
-    const food=['饮料','零食','蛋奶','水果','粮油','蔬菜肉类','冷冻食品'].includes(it.category);
+    const food=(KB.groupOf(it.category)==='食品饮食'||['蛋奶','粮油','蔬菜肉类','冷冻食品'].includes(it.category));
     $('use-meal-label').hidden=!food;
     qty.max=it.quantity;
     qty.value=Math.min(1,it.quantity);
@@ -3902,14 +3927,39 @@
   }
 
   // 用户词典、分类与位置跟随备份迁移，内置配置始终保留。
+  function migrateReminderDays(days) {
+    for(const [id,old] of Object.entries(KB.legacyIds)){
+      if(!Object.hasOwn(days,id)&&Object.hasOwn(days,old))days[id]=days[old];
+    }
+    for(const old of new Set(Object.values(KB.legacyIds)))delete days[old];
+  }
   let builtins;
   function applyPersonal() {
     builtins ||= {categories:[...KB.categories],locations:[...KB.locations]};
     const p = state.settings.personal;
+    // Keep location memory, favorites and limits usable after classification changes.
+    const migrateKey=key=>{
+      try {
+        const [id,name]=JSON.parse(key);
+        return JSON.stringify([KB.resolveCategory(id,name),name]);
+      } catch { return key; }
+    };
+    const migrateLimit=key=>{
+      try {const [inner,unit]=JSON.parse(key);return JSON.stringify([migrateKey(inner),unit]);}
+      catch {return key;}
+    };
+    for(const [field,convert] of [['lastPlaces',migrateKey],['limits',migrateLimit]]){
+      const entries=Object.entries(p[field]||{});
+      for(const [key,value] of entries){
+        const next=convert(key);
+        if(next!==key){p[field][next]??=value;delete p[field][key];}
+      }
+    }
+    if(Array.isArray(p.favorites))p.favorites=[...new Set(p.favorites.map(migrateKey))];
     Nutri.setAliases(p.aliases);
     KB.categories.splice(0,KB.categories.length,...builtins.categories);
     for (const c of p.categories) {
-      if (!KB.categories.some(x=>x.id===c.id)) KB.categories.splice(KB.categories.length-1,0,c);
+      if (!KB.categories.some(x=>x.id===c.id)) KB.categories.splice(KB.categories.length-2,0,{...c,group:KB.groups.includes(c.group)?c.group:'其他'});
     }
     KB.locations.splice(0,KB.locations.length,...new Set([...builtins.locations,...p.locations]));
   }
@@ -4147,8 +4197,8 @@
       const p = state.settings.personal;
       const id = $('custom-name').value.trim(), loc = $('custom-location').value.trim();
       if (!id && !loc) return toast('请填写分类或位置');
-      if (id && (id === '全部' || KB.categories.some(c => c.id === id))) return toast('分类已经存在');
-      if (id) p.categories.push({id, icon:$('custom-icon').value.trim() || '📦',loc,shelf:null});
+      if (id && (id === '全部' || id.startsWith('@group:') || KB.resolveCategory(id,'')!==id || KB.categories.some(c => c.id === id))) return toast('分类已经存在');
+      if (id) p.categories.push({id, group:$('custom-group').value, icon:$('custom-icon').value.trim() || '📦',loc,shelf:null});
       if (loc && !KB.locations.includes(loc)) p.locations.push(loc);
       await persistPersonal(); updateChoices();
       $('custom-name').value = $('custom-location').value = $('custom-icon').value = '';
@@ -4374,7 +4424,7 @@
     const changes=[];
     for(const row of rows){
       const prev=lastItem(row.name);
-      const category=row.cat||prev?.category||KB.classifyByName(row.name);
+      const category=(row.cat&&KB.resolveCategory(row.cat,row.name))||prev?.category||KB.classifyByName(row.name);
       const same=prev?.category===category?prev:null;
       const location=state.settings.personal.lastPlaces?.[placeKey({name:row.name,category})] || same?.location || KB.categoryById(category).loc;
       const item=makeItem({name:row.name,quantity:Number(row.qty)||1,category,location,purchaseSource,

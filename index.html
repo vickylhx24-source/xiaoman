@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=45">
+  <link rel="stylesheet" href="./styles.css?v=46">
 </head>
 <body>
   <header class="appbar">
@@ -240,7 +240,8 @@
       <div class="card-block">
         <h2>数据</h2>
         <details class="xm-panel"><summary>自定义分类与位置</summary>
-          <input id="custom-name" maxlength="16" placeholder="分类名，例如 数码">
+          <label>所属大分组<select id="custom-group"></select></label>
+          <input id="custom-name" maxlength="16" placeholder="一级分类名，例如 乐器">
           <input id="custom-icon" maxlength="6" placeholder="图标，例如 🎧">
           <input id="custom-location" maxlength="24" placeholder="常用位置或分类默认位置">
           <button id="custom-save" class="link-btn">添加</button>
@@ -552,11 +553,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=45"></script>
-  <script src="./js/db.js?v=45"></script>
-  <script src="./js/recipes.js?v=45"></script>
-  <script src="./js/nutrition.js?v=45"></script>
-  <script src="./js/spaces.js?v=45"></script>
-  <script src="./js/app.js?v=45"></script>
+  <script src="./js/knowledge.js?v=46"></script>
+  <script src="./js/db.js?v=46"></script>
+  <script src="./js/recipes.js?v=46"></script>
+  <script src="./js/nutrition.js?v=46"></script>
+  <script src="./js/spaces.js?v=46"></script>
+  <script src="./js/app.js?v=46"></script>
 </body>
 </html>

@@ -56,6 +56,46 @@ async function test(){
  assert.equal(received.length,2);
  assert.equal(received.find(i=>i.name==='鲜奶').location,'冰箱-冷藏室-第3层');
  assert.equal(received.find(i=>i.name==='鲜奶').unit,'盒');
+ await buyPage.reload();
+ await buyPage.click('[data-view=items]');
+ const fresh=received.find(i=>i.name==='鲜奶');
+ const detail=id=>buyPage.click('[data-act=detail][data-id="'+id+'"]');
+ await detail(fresh.id);
+ assert.match(await buyPage.textContent('#distribution'),/5盒/);
+ await buyPage.click('#distribution button:has-text("收藏")');
+ await buyPage.waitForSelector('.stock-detail b');
+ await detail(fresh.id);
+ await buyPage.click('#distribution button:has-text("复制添加")');
+ assert.equal(await buyPage.inputValue('#item-source'),'超市');
+ assert.equal(await buyPage.inputValue('#item-open'),'');
+ await buyPage.click('#item-cancel');
+ const moveBatch=async id=>{
+   const entry=buyPage.locator('[data-act=move][data-id="'+id+'"]');
+   await entry.locator('..').locator('[data-act=more]').click();
+   await entry.click();
+ };
+ await moveBatch(fresh.id);
+ await buyPage.fill('#move-qty','0.5');
+ await buyPage.fill('#move-to','厨房-篮子');
+ await buyPage.click('#move-add');
+ await buyPage.fill('#move-extra input:first-child','冰箱-冷藏室-第1层');
+ await buyPage.fill('#move-extra input[type=number]','1');
+ const submitMove=async()=>{
+   await buyPage.click('#move-form [type=submit]');
+   await buyPage.waitForSelector('#sheet-move',{state:'hidden'});
+ };
+ await submitMove();
+ const lot=()=>buyPage.evaluate(async id=>(await DB.getAllItems()).filter(i=>(i.rootId||i.id)===id),fresh.id);
+ const parts=await lot();
+ assert.equal(parts.length,3);
+ assert.equal(parts.reduce((n,i)=>n+i.quantity,0),2);
+ await moveBatch(parts.find(i=>i.location==='厨房-篮子').id);
+ await buyPage.fill('#move-to',fresh.location);
+ await submitMove();
+ assert.equal((await lot()).length,2);
+ assert.equal((await lot()).find(i=>i.id===fresh.id).quantity,1);
+ await detail(fresh.id);
+ assert.match(await buyPage.textContent('#distribution'),/移动记录 · 3/);
  await shoppingCtx.close();
 
  await snap('empty');

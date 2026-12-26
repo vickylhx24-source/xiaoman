@@ -120,6 +120,7 @@ window.DB = (function () {
           itemId:it.id,root:it.rootId||it.id,itemName:it.name,category:it.category,
           from:before?.location||'',to:after?.location||'',oldQty:before?.quantity??0,qty:after?.quantity??0,
           oldUnit:before?.unit||it.unit,unit:it.unit};
+        if(c.routeTo) Object.assign(ev,{routeFrom:c.routeFrom,routeTo:c.routeTo,routeQty:c.routeQty});
         tx.objectStore(S.events).add(ev); events.push(ev);
       }
       try{

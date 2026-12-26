@@ -695,3 +695,12 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #distribution form{float:right}
 #distribution .link-btn,#idle-stock .link-btn,#use-priority button{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:40px}
 #fridge-map [aria-pressed=true],#cabinet-map [aria-pressed=true]{outline:3px solid var(--primary);outline-offset:-3px}
+
+.stock-detail{position:relative;flex:none;padding:0;border:0;background:transparent;cursor:pointer}
+.stock-detail b{position:absolute;right:-2px;top:-3px;color:#b67b13;background:var(--card);border-radius:50%}
+#distribution section{background:var(--card);padding:10px 12px;border-radius:14px;margin:8px 0;font-size:14px}
+#distribution section p{margin:4px 0}
+#distribution section .link-btn{display:inline-block;margin-right:12px}
+#move-extra>div{display:grid;grid-template-columns:minmax(0,1fr) 76px auto;gap:6px;align-items:center}
+#move-extra input{min-width:0}
+#move-routes button{white-space:normal;overflow-wrap:anywhere}

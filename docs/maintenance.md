@@ -9,24 +9,31 @@
 - `js/db.js` 读取物品时映射，库存事务的并发检查也用相同规则。不要在启动时批量覆盖原库。历史事件保留当时的分类。应用内的提醒天数、常用位置、收藏和囤货上限兼容逻辑见 `js/app.js` 的 migrateReminderDays、applyPersonal。
 - `js/app.js` 中 categoryOptions、renderItems、renderGallery 分别负责选择、列表、插画搜索。图库分组独立于库存分类。临期、过期等优先提示仍单独呈现。「其他」默认折叠。检查食材推荐、采购入库、批量修改和手动锁定分类。
 - `js/spaces.js` 管理完整位置。保留层数和自定义路径。不要将用户截图中出现的库存数量写入模板。
-- 图库先查 itemIllustration。新资源 `assets/items/leisure.webp` 为 640×640 的 4×4 图集，按行读取。新增图不要更改历史图标 ID。同步更新 sw.js 的 ASSETS 和缓存版本，以及 index.html 的资源查询版本。第八期使用 v46。
+- 图库先查 itemIllustration。新资源 `assets/items/leisure.webp` 为 640×640 的 4×4 图集，按行读取。新增图不要更改历史图标 ID。同步更新 sw.js 的 ASSETS 和缓存版本，以及 index.html 的资源查询版本。2026-12-27 第八期 C 使用 v47。
+
+## 2026-12-27 · 第八期 C
+
+- 物品类型由 `KB.typeOf` 推断，`itemType` 留空表示自动，手动值优先。六种类型的附加字段在 `attributes` 中，既有保修、借用、到期日等字段继续沿用。此处没有二级分类。
+- 每个关联容器单独建一条数量为 1 的库存记录。子项的 `containerId` 存父项 ID，`location` 始终为完整路径。只有显式选择容器才关联。容器本身的位置不重复拼接自己的名称。按房间层格查找时用 `Spaces.matches`。
+- 编辑、改名、移动、批量操作走 `DB.commit`，事务内用 `KB.cascade` 解析多层路径和检查循环。禁止将装有物品的容器删除或改成普通物品。对已用完的批次保留末次位置。回归用例见 scripts/test-household.cjs。
+- Excel 文件保存到 `private/inventory/小满全品类库存清单-YYYY-MM-DD.xlsx`。表内编号属于本版图库，请按表内对照和名称匹配。正式导入先匹配或创建容器，再解析子项，不能直接把容器名当数据库 ID。
 
 ## 文件归档
 
 | 目录 | 内容 |
 | --- | --- |
 | private/inventory/ | 当前 Excel 和用户回填副本 |
-| private/inventory/archive/ | 前一版工作簿和旧生成脚本，仅供追溯 |
+| private/inventory/archive/ | 历史生成脚本，仅供追溯，不再保留旧空白模板 |
 | private/art-source/ | 新插画原稿，仅部署 assets 内的压缩版本 |
 | scripts/excel/ | 可复用生成器，依赖链接只在本机存在 |
-| previews/excel/ | v7、v8 表格预览和检查报告 |
+| previews/excel/ | full 为全品类预览，v7、v8 为历史检查报告 |
 | previews/ | 手机模拟截图和测试日志 |
 
 private、previews、node_modules 都由 Git 忽略。不要对整个项目目录做公开文件托管或打包，尤其不要把库存表、备份和原始截图放进 PWA 资源清单。发布前检查 `git diff --cached --name-only`。
 
 ## 重新生成空白库存表
 
-从项目根目录运行以下 PowerShell。脚本使用 Codex 的电子表格运行时。生成器读取本地代码，保留原表日用品清单顺序，自动列出其他非食品。现有同名文件会阻止写入，先确保用户回填文件有独立副本。
+从项目根目录运行以下 PowerShell。脚本使用 Codex 的电子表格运行时。生成器读取本地图库，以电脑本地日期命名。第二张表统一列出所有食品和非食品，图库对照表用 scripts/excel/gallery.mjs 和本地 Chrome 复用图集生成缩略图。现有同名文件会阻止写入，先确保用户回填文件有独立副本。
 
 ```powershell
 $runtime = "$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node"

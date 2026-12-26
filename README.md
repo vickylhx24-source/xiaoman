@@ -25,7 +25,7 @@ git push origin main
 | scripts/ | 自动化测试与图标渲染 |
 | scripts/excel/ | 库存表生成和校验脚本 |
 | docs/ | 开发交接和分类说明 |
-| private/ | 本地库存工作簿、旧版归档和原始画稿，不上传 |
+| private/ | 本地库存工作簿、历史生成脚本和原始画稿，不上传 |
 | ocr/、recipe-proxy/ | 文字识别组件和可选菜谱代理 |
 | node_modules/ | 本地开发依赖，不上传 |
 

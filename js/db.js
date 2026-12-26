@@ -124,15 +124,29 @@ window.DB = (function () {
         if(c.routeTo) Object.assign(ev,{routeFrom:c.routeFrom,routeTo:c.routeTo,routeQty:c.routeQty});
         tx.objectStore(S.events).add(ev); events.push(ev);
       }
-      try{
-        for(const c of changes){
+      function apply(batch){
+        for(const c of batch){
           const target=tx.objectStore(S[c.store]);
           if((log && c.store==='items' && !c.add) || c.expect){
             const read=target.get(c.put?.id??c.remove);
             read.onsuccess=()=>{if(!conflict) write(c,target,read.result);};
           }else write(c,target);
         }
-      }catch(err){tx.abort();reject(err);}
+      }
+      function fail(err){tx.abort();reject(err);}
+      try{
+        // Ordinary standalone quantity edits do not affect containment.
+        const linked=row=>row && (row.containerId||window.KB.typeOf(row)==='收纳容器');
+        const checkLinks=changes.some(c=>c.store==='items'&&
+          (c.remove||c.clear||linked(c.add)||linked(c.put)||linked(c.expect)||(c.put&&!c.expect)));
+        if(checkLinks){
+          const read=tx.objectStore(S.items).getAll();
+          read.onsuccess=()=>{
+            try {apply(window.KB.cascade(read.result,changes));}
+            catch(err){fail(err);}
+          };
+        }else apply(changes);
+      }catch(err){fail(err);}
     });
   }
   function adjustStock(entries,action='盘点修正'){

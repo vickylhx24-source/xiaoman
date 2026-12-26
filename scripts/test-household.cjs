@@ -16,7 +16,7 @@ async function run() {
   const el = id => w.document.getElementById(id);
   for (const file of ['knowledge','db','recipes','nutrition','spaces','app']) {
     w.eval(read('js/'+file+'.js').replace(/  \/\/ ---------- 启动 ----------[\s\S]*$/, `
-    window.ui = {recipeGroup,cycleHints, saveBackupAs, dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
+    window.ui = {openItemSheet,onItemSubmit,openMove,recipeGroup,cycleHints, saveBackupAs, dishes,exportData,importData,clearSamples,loadSample,init, state, showView, openRecipe, addDays, todayStr, makeItem, statusOf, rankRecipes,
       prepareMeal, saveMeal, weekData, openNutriSheet, onNutriSubmit, loadNutrition, changeBatch, stockPurchase,
       renderItems, renderNutrition, openRecipeEdit, removeRecords, openRecipeLink, importRecipe, onRecipeEditSubmit};
     })();`));
@@ -25,6 +25,39 @@ async function run() {
   await a.init();
   assert.equal(el('item-cat').querySelectorAll('optgroup').length,8);
   assert.equal(el('batch-category').querySelectorAll('optgroup').length,8);
+  const submit={preventDefault(){}};
+  async function create(name,path,parent){
+    a.openItemSheet(null);
+    el('item-name').value=name;el('item-name').dispatchEvent(new w.Event('input'));
+    if(parent){
+      el('item-container').value=parent.id;el('item-container').onchange();
+    }else el('item-loc').value=path;
+    if(name==='书籍')el('item-attributes').querySelector('[name=progress]').value='在读';
+    await a.onItemSubmit(submit);
+    const row=a.state.items.find(i=>i.name===name);
+    assert(row,name);
+    return row;
+  }
+  const box=await create('白色收纳盒','卧室-储物架-第3层');
+  const inner=await create('收纳袋','',box);
+  const book=await create('书籍','',inner);
+  assert.equal(book.location,'卧室-储物架-第3层-白色收纳盒-收纳袋');
+  assert.equal(book.attributes.progress,'在读');
+  assert.equal(w.Spaces.describe(book.location).level,'第3层');
+  await assert.rejects(w.DB.commit([{store:'items',put:{...box,containerId:inner.id}}]),/自身/);
+  await assert.rejects(w.DB.commit([{store:'items',remove:inner.id}]),/移出/);
+  a.openItemSheet(box.id);
+  el('item-name').value='灰色收纳盒';await a.onItemSubmit(submit);
+  a.openMove(box.id);
+  el('move-to').value='客厅-钢制置物架-第4层';
+  await el('move-form').onsubmit(submit);
+  assert.equal(a.state.items.find(i=>i.id===book.id).location,'客厅-钢制置物架-第4层-灰色收纳盒-收纳袋');
+  a.openMove(book.id);
+  el('move-to').value='卧室-床头-上格';
+  await el('move-form').onsubmit(submit);
+  assert(!a.state.items.find(i=>i.id===book.id).containerId);
+  await w.DB.commit([{store:'items',clear:true},{store:'events',clear:true}],false);
+  a.state.items=[];a.state.events=[];
   const oldStock={id:'v7',name:'冰箱贴',category:'其他',quantity:2,unit:'个',location:'客厅-地面盒子'};
   await w.DB.putItem(oldStock);
   const [legacy]=await w.DB.getAllItems();

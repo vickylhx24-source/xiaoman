@@ -396,5 +396,57 @@ window.KB = (function () {
     return categories.find(c => c.id === id) || categories[categories.length - 1];
   }
 
-  return { groups,groupOf,legacyIds,normalize,resolveCategory,legacyClassify,categories, afterOpen, units, locations, gallery, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
+  const types=['消耗品','耐用品','收藏品','收纳容器','阅读娱乐','重要资料'];
+  function typeOf(it){
+    if(types.includes(it.itemType))return it.itemType;
+    const cat=resolveCategory(it.category,it.name);
+    if(cat==='收纳用品'&&/盒|筐|箱|袋|篮|柜|罐|桶|包/.test(it.name))return '收纳容器';
+    if(['收藏纪念','装饰摆件'].includes(cat))return '收藏品';
+    if(['书籍','桌游娱乐'].includes(cat))return '阅读娱乐';
+    if(cat==='证件资料')return '重要资料';
+    if(['数码电器','衣物家纺','学习办公','兴趣收藏'].includes(groupOf(cat))||
+        ['收纳用品','五金工具','厨具餐具','家居用品'].includes(cat)||
+        /电动牙刷$|吹风机|卷尺|体温计|指甲剪|水杯|脸盆|扫把|拖把/.test(it.name))return '耐用品';
+    return '消耗品';
+  }
+  const containerPath=box=>[box.location,box.name].filter(Boolean).join('-');
+  // Called inside the same IndexedDB transaction as the original edits.
+  // Only explicit parent IDs create links. Textually identical paths stay independent.
+  function cascade(items,changes){
+    const prior=new Map(items.map(i=>[i.id,i])),next=new Map(prior),edits=new Map();
+    for(const c of changes){
+      if(c.store!=='items')continue;
+      let row=c.put||c.add;
+      // A finished batch retains its last known path, not a live link.
+      if(row?.containerId&&Number(row.quantity)===0){
+        row={...row,containerId:''};
+        c[c.put?'put':'add']=row;
+      }
+      if(c.clear)next.clear();
+      else if(row){next.set(row.id,row);edits.set(row.id,c);}
+      else next.delete(c.remove);
+    }
+    const active=new Set(),done=new Set(),extra=[];
+    function resolve(row){
+      if(!row.containerId||done.has(row.id))return row;
+      if(active.has(row.id))throw Error('容器不能放入自身或下级容器');
+      active.add(row.id);
+      const parent=next.get(row.containerId);
+      if(!parent||typeOf(parent)!=='收纳容器'||Number(parent.quantity)!==1)
+        throw Error('请先移出容器内的物品，关联容器须单独登记为 1 件');
+      const location=containerPath(resolve(parent));
+      if(location!==row.location){
+        const edit=edits.get(row.id);
+        row={...row,location,updatedAt:Date.now()};
+        next.set(row.id,row);
+        if(edit)edit[edit.add?'add':'put']=row;
+        else extra.push({store:'items',put:row,expect:prior.get(row.id)});
+      }
+      active.delete(row.id);done.add(row.id);
+      return row;
+    }
+    for(const row of next.values())resolve(row);
+    return changes.concat(extra);
+  }
+  return { types,typeOf,containerPath,cascade,groups,groupOf,legacyIds,normalize,resolveCategory,legacyClassify,categories, afterOpen, units, locations, gallery, itemIllustration, classifyByName, suggestAfterOpen, categoryById };
 })();

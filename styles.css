@@ -715,6 +715,12 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #care-settings .two>*{min-width:0}
 #care-settings input{min-width:0;max-width:100%}
 #item-loc{field-sizing:content}
+#move-to{field-sizing:content;width:100%;min-height:54px;overflow-wrap:anywhere}
+#item-attributes:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+#item-attributes small,#item-attributes label:only-child{grid-column:1/-1}
+#item-attributes label{min-width:0;margin:0}
+#item-form .location-row label[hidden],#move-form label[hidden],#item-finish[hidden]{display:none}
+#move-container,#item-container,#item-type{min-width:0;max-width:100%}
 
 .day-line,#today-meals button{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .day-line h2,#day-menu #btn-add-meal{margin:0}

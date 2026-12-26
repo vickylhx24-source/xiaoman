@@ -52,7 +52,7 @@ window.Spaces = (() => {
       const spec=units[key]||0;
       const levels=Array.isArray(spec)?spec:tiers(spec);
       fill(level,'层数',levels);
-      level.value=levels.find(l=>path(room.value,key,l)===value)||'';
+      level.value=levels.find(l=>matches(value,path(room.value,key,l)))||'';
     }
     root.onchange=e=>{
       const key=e.target===room?'':unit.value;
@@ -72,7 +72,7 @@ window.Spaces = (() => {
     const label=names[unit]||unit||'';
     const spec=rooms[room]?.[unit];
     const levels=Array.isArray(spec)?spec:tiers(spec||0);
-    const level=location==='冰箱-变温室'?levels[0]:levels.find(l=>path(room,unit,l)===location);
+    const level=location==='冰箱-变温室'?levels[0]:levels.find(l=>matches(location,path(room,unit,l)));
     return {room,unit,level,levels,base:path(room,unit),search:[room,label,location].join(' ')};
   }
 
@@ -242,7 +242,7 @@ window.Spaces = (() => {
     for (const [left,right,edges,start=0,step=1] of columns) {
       edges.slice(1).forEach((end,i)=>{
         const label=levels[start+i*step],value=base+'-'+label;
-        const batch=rows.filter(it=>it.location===value);
+        const batch=rows.filter(it=>matches(it.location,value));
         const flags=batch.map(it=>status(it).primary);
         const btn=document.createElement('button');
         btn.title=value;

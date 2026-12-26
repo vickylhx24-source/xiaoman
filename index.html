@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=40">
+  <link rel="stylesheet" href="./styles.css?v=41">
 </head>
 <body>
   <header class="appbar">
@@ -105,13 +105,14 @@
         <button id="batch-update" class="link-btn">应用修改</button>
         <button id="batch-delete" class="link-btn">删除选中</button>
       </details>
+      <dialog id="distribution"><form method="dialog"><button class="x" aria-label="关闭">×</button></form><h3></h3><div></div></dialog>
       <div id="items-list" class="list"></div>
     </section>
 
     <!-- 提醒 -->
     <section id="view-reminders" class="view">
       <div class="card-block"><p class="tip">按分类查看批次，开封后取两个期限中较早的日期。</p></div>
-      <div class="chips-row" id="rem-links"><button class="status-chip" id="open-stock">使用中</button><button class="status-chip" id="sealed-stock">未开封</button><button class="status-chip" id="rem-settings">设置提醒天数</button></div>
+      <details class="xm-panel" id="idle-stock" hidden><summary></summary><div></div></details><div class="chips-row" id="rem-links"><button class="status-chip" id="open-stock">使用中</button><button class="status-chip" id="sealed-stock">未开封</button><button class="status-chip" id="rem-settings">设置提醒天数</button></div>
       <div id="reminders-list" class="list"></div>
     </section>
 
@@ -141,6 +142,8 @@
       </div>
       <div class="card-block" id="shopping-card">
         <h2>待购清单</h2>
+        <div id="purchase-tools" hidden><label>本次采购来源<input id="purchase-source" maxlength="80" placeholder="选填，如超市、京东" list="sources"></label>
+        <button class="link-btn" id="stock-done">已购一键入库</button></div>
         <div id="shopping-list" class="list"></div>
         <button id="shopping-clear" class="link-btn">清空待购</button>
       </div>
@@ -310,7 +313,7 @@
   <div class="sheet" id="sheet-use" role="dialog" aria-labelledby="use-title">
     <div class="sheet-head"><h2 id="use-title">快捷消耗</h2><button class="x" id="use-close" aria-label="关闭">✕</button></div>
     <form id="use-form" class="sheet-body">
-      <div id="use-info" class="audit-row"></div>
+      <div id="use-priority" hidden></div><div id="use-info" class="audit-row"></div>
       <label>本次用量<input type="number" step="any" required id="use-qty"></label>
       <p id="use-left" class="tip"></p>
       <label id="use-meal-label"><input type="checkbox" id="use-meal"> 同时记入今天的加餐</label>
@@ -409,6 +412,8 @@
         <p class="tip">预计用完日期仅供参考，不触发补货。</p>
       </details>
       <details class="xm-panel item-extra"><summary>价格、备注与更多 · 选填</summary>
+        <label>采购来源<input id="item-source" maxlength="80" list="sources" placeholder="选填，如超市、京东"></label>
+        <datalist id="sources"><option>超市</option><option>京东</option><option>淘宝</option><option>菜市场</option></datalist>
         <div class="two"><label>价格(¥)<input id="item-price" type="number" min="0" step="0.01" placeholder="选填"></label><label>使用者<select id="item-member"></select></label></div>
         <label>条码/编号<input id="item-barcode" placeholder="手动填写条码或编号"></label><label>备注<input id="item-note" placeholder="选填"></label>
       </details>
@@ -543,11 +548,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=40"></script>
-  <script src="./js/db.js?v=40"></script>
-  <script src="./js/recipes.js?v=40"></script>
-  <script src="./js/nutrition.js?v=40"></script>
-  <script src="./js/spaces.js?v=40"></script>
-  <script src="./js/app.js?v=40"></script>
+  <script src="./js/knowledge.js?v=41"></script>
+  <script src="./js/db.js?v=41"></script>
+  <script src="./js/recipes.js?v=41"></script>
+  <script src="./js/nutrition.js?v=41"></script>
+  <script src="./js/spaces.js?v=41"></script>
+  <script src="./js/app.js?v=41"></script>
 </body>
 </html>

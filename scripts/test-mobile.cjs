@@ -24,6 +24,40 @@ async function test(){
  const nav=name=>p.click('.nav-btn[data-view="'+name+'"]');
  const snap=async name=>{await p.waitForTimeout(320);await p.screenshot({path:path.join(root,'previews',name+'.png')})};
  await p.waitForSelector('#home-plan button');
+ const shoppingCtx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const buyPage=await shoppingCtx.newPage();
+ buyPage.setDefaultTimeout(5000);
+ await buyPage.goto(p.url());
+ await buyPage.waitForSelector('#home-plan button');
+ await buyPage.evaluate(async()=>{
+   const old=Date.now()-40*86400000;
+   for(const i of [1,2,3]) await DB.putItem({id:'milk'+i,name:'鲜奶',quantity:1,unit:'盒',category:'蛋奶',
+     createdAt:old+i,updatedAt:old+i,openDate:i===2?'2025-01-01':'',location:'冰箱-冷藏室-第'+i+'层'});
+   for(const [i,name] of ['鲜奶','苹果','姜'].entries()) await DB.putShopping({id:'buy'+i,name,qty:2,done:i!==2});
+ });
+ await buyPage.reload();
+ await buyPage.click('[data-view=reminders]');
+ assert.match(await buyPage.textContent('#idle-stock'),/3 批待核对/);
+ await buyPage.click('[data-view=items]');
+ await buyPage.click('[data-act=use][data-id=milk3]');
+ await buyPage.click('#use-priority button');
+ assert.match(await buyPage.textContent('#use-info'),/第2层/);
+ await buyPage.click('#use-close');
+ await buyPage.locator('#items-list [data-act=more]').first().click();
+ await buyPage.click('[data-act=distribution]:visible');
+ await buyPage.locator('#distribution button.link-btn').first().click();
+ await buyPage.waitForSelector('#fridge[open]');
+ await buyPage.click('[data-view=home]');
+ await buyPage.click('#home-shop-go');
+ await buyPage.fill('#purchase-source','超市');
+ await buyPage.click('#stock-done');
+ await buyPage.waitForFunction(async()=> (await DB.getAllShopping()).length===1);
+ const received=await buyPage.evaluate(async()=> (await DB.getAllItems()).filter(i=>i.purchaseSource==='超市'));
+ assert.equal(received.length,2);
+ assert.equal(received.find(i=>i.name==='鲜奶').location,'冰箱-冷藏室-第3层');
+ assert.equal(received.find(i=>i.name==='鲜奶').unit,'盒');
+ await shoppingCtx.close();
+
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));
  await nav('items');

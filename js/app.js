@@ -877,6 +877,7 @@
       $('item-finish').value = it.finishDate || '';
       $('item-shelf').value = it.shelfAfterOpen;
       $('item-barcode').value = it.barcode;
+      $('item-source').value=it.purchaseSource||'';
       $('item-price').value = it.price;
       $('item-note').value = it.note;
       $('item-member').value = it.member;
@@ -909,6 +910,7 @@
       finishDate: $('item-finish').value,
       shelfAfterOpen: $('item-shelf').value === '' ? '' : Number($('item-shelf').value),
       barcode: $('item-barcode').value.trim(),
+      purchaseSource:$('item-source').value.trim(),
       price: $('item-price').value === '' ? '' : Number($('item-price').value),
       note: $('item-note').value.trim(),
       member: $('item-member').value,
@@ -1073,6 +1075,59 @@
     };
     showSheet('sheet-move',true);
   }
+  function locateStock(it){
+    if(!it?.location || !(it.quantity>0)) return toast('暂无在库位置');
+    showView('items');
+    state.filter.q=$('search-q').value=it.name;
+    $('map-alert').checked=false;
+    jumpToSpace(it.location,true);
+    const panel=[$('fridge'),$('cabinet')].find(el=>!el.hidden);
+    if(panel){
+      panel.open=true;
+      panel.scrollIntoView({block:'start'});
+    }else{
+      $('filter-location').value=it.location;
+      renderItems();
+      $('items-list').scrollIntoView({block:'start'});
+      toast(it.location);
+    }
+  }
+  function stockGroups(box,groups,focus){
+    for(const [key,rows] of groups){
+      const group=document.createElement('details');
+      group.className='xm-panel';
+      group.open=rows.some(i=>i.name===focus);
+      group.innerHTML='<summary>'+escapeHtml(key||'未定位')+' · '+rows.length+' 批</summary>';
+      for(const row of rows){
+        const btn=document.createElement('button');
+        btn.className='link-btn';
+        btn.textContent=row.name+' · '+row.quantity+row.unit+(statusOf(row).expired?' · 已过期':'')+
+          (focus?'':' · '+(row.location||'未定位'))+' ›';
+        btn.onclick=()=>{
+          if(focus) $('distribution').close();
+          if(row.location) locateStock(row);
+          else openItemSheet(row.id);
+        };
+        group.append(btn);
+      }
+      box.append(group);
+    }
+  }
+  function showDistribution(it){
+    const dialog=$('distribution'),box=dialog.querySelector('div');
+    dialog.querySelector('h3').textContent=it.category+' · 在库分布';
+    box.replaceChildren();
+    const groups=new Map();
+    for(const row of state.items){
+      if(!(row.quantity>0) || row.category!==it.category) continue;
+      const key=row.location||'';
+      if(!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(row);
+    }
+    if(!groups.size) box.textContent='暂无库存';
+    stockGroups(box,groups,it.name);
+    dialog.showModal();
+  }
   function jumpToSpace(value,keepSearch=false,status="",missing=false) {
     if(!value) $('back-dish').hidden=true;
     const f=state.filter;
@@ -1169,6 +1224,7 @@
         batches.get(it.name).push(it);
       }
       const renderCard=it=>cardHtml(it,typeof key!=="number");
+      for(const rows of batches.values()) rows.sort(useOrder);
       const cardsFor = batches => [...batches].map(([name,rows]) => rows.length === 1 ? renderCard(rows[0]) :
         '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(renderCard).join('')+'</details>').join('');
       const cards=key===2 && items.length>5 ? byCategory(items).map(([category,rows])=>
@@ -1185,6 +1241,8 @@
       if (act === 'move') openMove(id);
       if (act === 'del') discardItem(id);
       if (act === 'use') quickUse(id);
+      if (act === 'locate') locateStock(state.items.find(it=>it.id===id));
+      if (act === 'distribution') showDistribution(state.items.find(it=>it.id===id));
       if (act === 'used') finishItem(id);
       if (act === 'buy') addToShopping(id);
     }));
@@ -1223,7 +1281,7 @@
         ${it.quantity>0 && !s.expired ? '<button data-act="used" data-id="'+escapeHtml(it.id)+'" title="用完" aria-label="用完">用完</button>' : ''}
         ${it.quantity>0 && !s.expired && !s.opened ? '<button data-act="open" data-id="'+escapeHtml(it.id)+'">开封</button>' : ''}
         ${it.quantity>0 ? '<button data-act="move" data-id="'+escapeHtml(it.id)+'">移动</button>' : ''}
-        <button data-act="buy" data-id="${it.id}" title="加入待购">待购</button>
+        <button data-act="locate" data-id="${escapeHtml(it.id)}">定位</button><button data-act="distribution" data-id="${escapeHtml(it.id)}">分布</button><button data-act="buy" data-id="${it.id}" title="加入待购">待购</button>
         <button data-act="edit-more" data-id="${it.id}" title="编辑">编辑</button>
         <button data-act="del" data-id="${it.id}" title="丢弃/过期">丢弃</button>
       </div>
@@ -2599,7 +2657,8 @@
     return d==null?'':d<0?'已过期 '+(-d)+' 天':d===0?'今天到期':d+' 天后到期';
   }
   function renderReminders() {
-    const expired=[],expiring=[],low=[];
+    const expired=[],expiring=[],low=[],idle=[];
+    const now=Date.now();
     let opened=0,sealed=0;
     for(const it of state.items) {
       const s=statusOf(it);
@@ -2607,7 +2666,15 @@
       else if(s.expiring) expiring.push(it);
       if(s.stockLow) low.push(it);
       if(it.quantity>0) s.opened?opened++:sealed++;
+      const days=['饮料','零食','蛋奶','水果','粮油','蔬菜肉类','冷冻食品'].includes(it.category)?30:90;
+      if(it.quantity>0 && !s.expired && !s.expiring && now-(it.updatedAt||it.createdAt)>=days*86400000) idle.push(it);
     }
+    const panel=$('idle-stock');
+    panel.hidden=!idle.length;
+    panel.querySelector('summary').textContent='长期未更新 · '+idle.length+' 批待核对';
+    const body=panel.querySelector('div');
+    body.innerHTML='<p class="tip">食品 30 天、其他物品 90 天无库存更新。临期和过期批次另列。</p>';
+    stockGroups(body,byCategory(idle));
     $('open-stock').textContent='使用中 '+opened;
     $('sealed-stock').textContent='未开封 '+sealed;
     const batches=[];
@@ -2739,6 +2806,12 @@
 
   function renderShopping() {
     const box = $('shopping-list');
+    $('purchase-tools').hidden=!state.shopping.length;
+    const done=state.shopping.filter(s=>s.done);
+    const all=$('stock-done');
+    all.hidden=!done.length;
+    all.textContent='已购一键入库 · '+done.length+' 项';
+    all.onclick=()=>stockPurchase(all,true);
     if (!state.shopping.length) { box.innerHTML = '<p class="empty">待购清单为空</p>'; $('shopping-clear').style.display = 'none'; return; }
     $('shopping-clear').style.display = 'block';
     box.innerHTML = state.shopping.map(s => `<div class="shop-item ${s.done ? 'done' : ''}">
@@ -3299,10 +3372,28 @@
     const event={id:eventId,itemId:it.id,type:'consume',finished:updated.quantity===0,date,itemName:it.name,category:it.category,amount,unit:it.unit};
     return [{store:'items',put:updated,expect:it},{store:'events',add:event}];
   }
+  function useOrder(a,b){
+    const x=statusOf(a),y=statusOf(b);
+    return Number(y.expiring)-Number(x.expiring) ||
+      (x.expiring ? x.expiryDays-y.expiryDays : 0) ||
+      Number(y.opened)-Number(x.opened) ||
+      (a.createdAt||0)-(b.createdAt||0);
+  }
   function quickUse(id){
     const it=state.items.find(i=>i.id===id);
     if(!it || !(it.quantity>0) || statusOf(it).expired) return;
-    const form=$('use-form'),qty=$('use-qty'),button=form.querySelector('button');
+    const first=state.items.filter(i=>i.name===it.name && i.unit===it.unit && i.category===it.category &&
+      i.member===it.member && i.quantity>0 && !statusOf(i).expired).sort(useOrder)[0];
+    const hint=$('use-priority');
+    hint.hidden=!first || first.id===id;
+    if(!hint.hidden){
+      const s=statusOf(first);
+      hint.innerHTML='<button type="button" class="link-btn"></button>';
+      const btn=hint.firstElementChild;
+      btn.textContent='建议改用'+(s.expiring?'临期':s.opened?'已开封':'先入库')+'批次 · '+(first.location||'未定位')+' · '+first.quantity+first.unit+(s.eff?' · '+s.eff+' 到期':'')+' ›';
+      btn.onclick=()=>quickUse(first.id);
+    }
+    const form=$('use-form'),qty=$('use-qty'),button=form.querySelector('[type=submit]');
     form.reset();
     $('use-info').innerHTML=itemThumbnail(it.name,it.category,it.art,true)+'<div><b>'+escapeHtml(it.name)+'</b><br>'+escapeHtml((it.location||'未定位')+' · '+it.quantity+it.unit)+'</div>';
     const food=['饮料','零食','蛋奶','水果','粮油','蔬菜肉类','冷冻食品'].includes(it.category);
@@ -3345,11 +3436,11 @@
     if (!recipe) return;
     const names = recipeIngredientNames(recipe);
     const matches = state.items.filter(it => names.some(n => canUse(it,n)))
-      .sort((a,b) => (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
+      .sort(useOrder);
     if (!matches.length) return;
-    box.innerHTML='<p class="tip">按到期日排序。勾选实际使用的批次，填写整道菜的用量。仅扣所选库存。</p>'+
+    box.innerHTML='<p class="tip">临期优先，其次已开封、先入库。勾选实际使用的批次，填写整道菜的用量。仅扣所选库存。</p>'+
       matches.map(it=>'<div class="use-stock"><label><input type="checkbox" data-use="'+escapeHtml(it.id)+'"><span>'+
-        escapeHtml([it.name,'剩 '+it.quantity+it.unit,it.location,statusOf(it).eff].filter(Boolean).join(' · '))+
+        escapeHtml([it.name,it.openDate?'已开封':'','剩 '+it.quantity+it.unit,it.location,statusOf(it).eff].filter(Boolean).join(' · '))+
         '</span></label><input aria-label="'+escapeHtml(it.name)+'用量" type="number" step="any" inputmode="decimal" value="'+Math.min(it.quantity,1)+'">'+escapeHtml(it.unit)+'</div>').join('');
     box.querySelectorAll('input[type=number]').forEach(input=>input.oninput=()=>input.parentElement.querySelector('[data-use]').checked=true);
   }
@@ -3842,17 +3933,33 @@
     }
     state.items = await DB.getAllItems(); markCalDirty(); renderItems();
   }
-  async function stockPurchase(button) {
-    const purchase = state.shopping.find(it=>it.id === button.dataset.stock);
-    if (!purchase || button.disabled) return;
-    button.disabled = true;
-    const category = purchase.cat || KB.classifyByName(purchase.name);
-    const item = makeItem({name:purchase.name,quantity:Number(purchase.qty)||1,category,location:KB.categoryById(category).loc});
+  let stocking=false;
+  async function stockPurchase(button,batch=false) {
+    const rows=state.shopping.filter(s=>batch?s.done:s.id===button.dataset.stock);
+    if(!rows.length || stocking) return;
+    const purchaseSource=$('purchase-source').value.trim();
+    const changes=[];
+    for(const row of rows){
+      const prev=lastItem(row.name);
+      const category=row.cat||prev?.category||KB.classifyByName(row.name);
+      const same=prev?.category===category?prev:null;
+      const location=state.settings.personal.lastPlaces?.[placeKey({name:row.name,category})] || same?.location || KB.categoryById(category).loc;
+      const item=makeItem({name:row.name,quantity:Number(row.qty)||1,category,location,purchaseSource,
+        unit:row.unit||same?.unit||'个',art:remembered('item',row.name)||same?.art||''});
+      changes.push({store:'items',add:item},{store:'shopping',remove:row.id,expect:row});
+    }
+    stocking=true;
+    button.disabled=true;
     try {
-      await DB.commit([{store:'items',add:item},{store:'shopping',remove:purchase.id}]);
-      state.items = await DB.getAllItems(); state.shopping = await DB.getAllShopping();
-      renderShopping(); toast('已作为新批次入库，可在物品页补日期');
-    } finally { button.disabled = false; }
+      await DB.commit(changes,'采购入库');
+      markCalDirty();
+      if(batch || rows.length===state.shopping.length) $('purchase-source').value='';
+      toast('已入库 '+rows.length+' 批，可在物品页补日期');
+    } catch { toast('入库失败，请核对待购清单'); }
+    finally { stocking=false; button.disabled=false; }
+    state.items=await DB.getAllItems();
+    state.shopping=await DB.getAllShopping();
+    renderShopping();
   }
   let undoTimer;
   async function removeRecords(store,ids,waste) {

@@ -453,7 +453,16 @@
     $('nutri-cancel').addEventListener('click', () => showSheet('sheet-nutri', false));
     $('nutri-form').addEventListener('submit', onNutriSubmit);
     $('nutri-text').addEventListener('input', () => previewNutriFoods());
-    $('nutri-parse').addEventListener('click', () => previewNutriFoods(true));
+    $('nutri-parse').onclick=()=>{
+      if(!$('meal-split').children.length)previewNutriFoods();
+      if(!$('meal-split').children.length)return toast('请先填写吃了什么');
+      $('meal-total').scrollIntoView({block:'start'});
+    };
+    $('meal-examples').querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{
+      if($('nutri-text').value.trim()&&!confirm('使用示例替换当前输入及明细？'))return;
+      $('nutri-text').value=mealSamples[i];
+      previewNutriFoods();
+    });
     $('nutri-voice').addEventListener('click', nutriVoice);
     $('nutri-photo').addEventListener('click', () => $('nutri-file').click());
     $('nutri-file').addEventListener('change', onNutriPhoto);
@@ -1552,10 +1561,10 @@
     $('hero-greeting').textContent = hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
     $('hero-summary').textContent = counts.total ? '家中有 '+counts.total+' 批物品，'+state.shopping.filter(s=>!s.done).length+' 件待购' : '从记录第一件物品开始';
     const today = dayProgress(todayStr());
-    const range = kcalEstimate(today.recs.flatMap(r=>r.foods||[]));
+    const todayNames=[...new Set(today.recs.flatMap(r=>r.entries?.map(e=>e.name)||r.foods||[]))];
     const absent=['谷薯','蔬菜','水果','肉蛋','奶类','豆类','坚果','水产'].filter(g=>!today.foods.some(f=>foodGroup(f)===g));
-    $('home-diet').innerHTML = '<h2>今日饮食</h2>'+(today.recs.length?'<p class="tip">'+today.recs.length+' 条记录 · '+new Set(today.foods).size+' 种食物'+(absent.length?' · 暂未记录 '+absent.join('、'):'')+'</p>':'')+'<p>'+ (today.foods.length ? escapeHtml(today.foods.join('、')) : '今天还没有记录饮食') +
-      '</p><button class="link-btn" id="go-week">'+(today.foods.length ? '热量粗估 '+range.join('–')+' kcal · ' : '')+'近七天 '+weekData(false).counts.size+' 种食物 ›</button>';
+    $('home-diet').innerHTML = '<h2>今日饮食</h2>'+(today.recs.length?'<p class="tip">'+today.recs.length+' 条记录 · '+todayNames.length+' 种食物'+(absent.length?' · 暂未记录 '+absent.join('、'):'')+'</p>':'')+'<p>'+ (todayNames.length ? escapeHtml(todayNames.join('、')) : '今天还没有记录饮食') +
+      '</p><button class="link-btn" id="go-week">'+'近七天 '+weekData(false).counts.size+' 种食物 ›</button>';
     $('go-week').onclick = () => {showView('nutrition');$('week-panel').open=true;$('week-panel').scrollIntoView({block:'start'});};
     // 日历同步卡片
     const calItems = state.items.filter(i => { const s = statusOf(i); return s.eff; });
@@ -2435,7 +2444,6 @@
   }
   // ---------- 营养：记录 / 识别 / 分析 ----------
   let editingNutriId = null;
-  let lastParseId = null; // 智能解析后已自动保存的记录 id，再次点「保存记录」时更新同一条，避免重复
   function kcalEstimate(foods) {
     let lo = 0, hi = 0;
     (foods || []).forEach(f => { const e = Nutri.DB[f]; if (e) { lo += e.k[0]; hi += e.k[1]; } });
@@ -2449,7 +2457,7 @@
   async function loadNutrition() {
     const records = await DB.getAllNutrition();
     return records.map(r => {
-      if (!r.raw?.trim() || r.raw.startsWith('智能识别 ·')) return r;
+      if (r.entries?.length || !r.raw?.trim() || r.raw.startsWith('智能识别 ·')) return r;
       const foods = Nutri.parseFoods(r.raw);
       return { ...r, foods, kcal: kcalEstimate(foods) };
     });
@@ -2504,8 +2512,7 @@
     $('nutri-score').textContent = prog.foods.length ? pct + '%' : '—';
     const label = '营养来源覆盖率';
     $('nutri-score-label').textContent = label;
-    const kc = kcalEstimate(prog.recs.flatMap(r => r.foods || []));
-    $('nutri-kcal').textContent = prog.foods.length ? kc[0] + '–' + kc[1] + ' kcal' : '—';
+    $('nutri-kcal').textContent=mealSummary(prog.recs);
     if($('today-analysis').open)drawNutrition(covered);
   }
   // 仅渲染「还该补充什么」中当前选中维度（nutriWarnCat）的一项，配合分段切换
@@ -2595,10 +2602,10 @@
     const prog = dayProgress(date);
     const covered = prog.cover;
     const pct = nutriScore(covered);
-    const range = kcalEstimate(recs.flatMap(r=>r.foods||[]));
+    const range = mealSummary(recs);
     let html = `<button class="manage-back" id="nutri-day-back">← 返回</button>`;
     html += `<div class="manage-day-title">${fmtDate(date)} 的营养进度</div>
-      <div class="tip">${range[1] ? "热量估算 "+range.join("–")+" kcal" : "暂无热量估算"}</div>`;
+      <div class="tip">${range}</div>`;
     html += `<div class="manage-day-score-big">${prog.foods.length ? pct + '%' : '—'}</div>`;
     html += `<div class="seg small" id="nutri-day-seg">
       <button class="seg-btn active" data-cat="维生素">维生素</button>
@@ -2645,40 +2652,145 @@
       openNutriDayDetail(date); // 刷新当日视图
     }));
   }
-  function mealParts(text) {
-    if (editingNutriId || mealRecipeId || lastParseId) return [];
-    const parts = [...text.matchAll(/早餐|早饭|早上|早晨|午餐|午饭|中午|晚餐|晚饭|晚上|夜宵|下午茶|加餐/g)];
-    if (parts.length < 2 || !/^(?:今天|今日|我|的|[\s，,：:])*$/u.test(text.slice(0,parts[0].index))) return [];
-    const rows = [];
-    for (let i=0;i<parts.length;i++) {
-      const match = parts[i];
-      const meal = /^早/.test(match[0]) ? '早餐' : /午餐|午饭|中午/.test(match[0]) ? '午餐' :
-        /^晚/.test(match[0]) ? '晚餐' : '加餐';
-      const raw = text.slice(match.index+match[0].length,parts[i+1]?.index ?? text.length)
-        .replace(/^[：:\s，,]*(?:我)?(?:吃了|喝了)?|[。；;，,\s]+$/g,'');
-      if (raw) rows.push({meal,raw,foods:Nutri.parseFoods(raw)});
-    }
-    return rows.length>=2 ? rows : [];
+  const mealSamples=[
+    '午餐和晚餐是西红柿炒鸡蛋和米饭',
+    '早餐：水煮蛋、AD钙奶\n午餐：米饭、番茄炒蛋\n晚餐：鸡胸肉、黄瓜\n加餐：王老吉',
+    '早餐和午餐是三明治和牛奶，晚餐是鸡胸肉和西兰花，加餐是阿萨姆奶茶',
+    '今天早上喝了娃哈哈AD钙奶，吃了水煮蛋。中午吃了米饭和番茄炒蛋。下午喝了王老吉，晚上吃了鸡胸肉和黄瓜。'
+  ];
+  function foodKey(name){
+    const s=name.trim().toLowerCase().replace(/\s/g,'');
+    if(/^(娃哈哈)?ad钙(奶)?$/.test(s))return '娃哈哈AD钙奶';
+    if(/^(统一)?阿萨姆(奶茶)?$/.test(s))return '阿萨姆奶茶';
+    if(/^王老吉(凉茶)?$/.test(s))return '王老吉';
+    return s==='饭'?'米饭':s;
   }
-  async function logMultiple(rows) {
-    if (savingMeal) return;
-    if ($('meal-stock').querySelector('[data-use]:checked')) return toast('同步扣库存时请一次记录一餐');
-    const date = $('nutri-date').value || todayStr();
-    const summary = rows.map(r=>r.meal+' · '+r.raw).join('\n');
-    if (!confirm(date+' 分开保存以下记录？\n'+summary+($('nutri-form').dataset.photo?'\n照片会保存在第一餐。':''))) return;
-    savingMeal = true;
-    try {
-      const ts = Date.now();
-      await DB.commit(rows.map((row,i)=>({store:'nutrition',add:{
-        ...row,id:'nt-'+ts+'-'+i,date,ts:ts+i,kcal:kcalEstimate(row.foods),
-        photo:i===0 ? $('nutri-form').dataset.photo || '' : ''
-      }})));
-      state.nutrition = await loadNutrition();
-      showSheet('sheet-nutri',false);
-      refreshAfterMeal();
-      toast('已记录 '+rows.length+' 餐');
-    } catch { toast('保存失败，请检查存储空间'); }
-    finally { savingMeal = false; }
+  function readPortion(raw){
+    const text=raw.trim().replace(/^(?:我|又|还|再|然后|吃了?|喝了?|一点点?|少量|一些|大约|\s)+/,'').replace(/\s+/g,'');
+    const amount='(?:\\d+(?:\\.\\d+)?|[半一二两三四五六七八九十]+)(?:毫升|千克|公斤|小碟|大碗|小碗|ml|kg|g|克|斤|两|个|只|杯|碗|碟|根|瓶|盒|份|片|块|袋|包|罐|颗|条|勺|盘)半?';
+    let name=text.replace(new RegExp('^'+amount+'|'+amount+'$','ig'),'')||text||raw.trim();
+    const key=foodKey(name);
+    if(['娃哈哈AD钙奶','阿萨姆奶茶','王老吉','米饭'].includes(key))name=key;
+    return {name};
+  }
+  function mealParts(text,meal){
+    const single=editingNutriId||mealRecipeId;
+    const labelOf=word=>/^早/.test(word)?'早餐':/午餐|午饭|中午/.test(word)?'午餐':
+      /^晚/.test(word)?'晚餐':'加餐';
+    const marker=/早餐|早饭|早上|早晨|午餐|午饭|中午|晚餐|晚饭|晚上|夜宵|下午茶?|加餐/g;
+    const labels=['早餐','午餐','晚餐','加餐'];
+    if(!single){
+      const reference=new RegExp('('+marker.source+')\\s*(?:跟|和|同|与)\\s*('+marker.source+')\\s*(?:吃的)?(?:完全)?(?:一模一样|一样|相同)?(?=[，,；;。\\n！!]|$)','g');
+      text=text.replace(reference,(_,a,b)=>a+'同第'+labels.indexOf(labelOf(b))+'餐');
+    }
+    const parts=single?[]:[...text.matchAll(marker)];
+    if(parts.length && text.slice(0,parts[0].index).replace(/今天|今日|昨天|我|的|[\s，,：:]/g,''))parts.length=0;
+    const rows=[],pending=[];
+    const add=(label,raw)=>{
+      const body=raw.replace(/^[：:\s]*([一二三四五六七八九十\d]+点半?)?\s*(?:都|均|分别)?(?:吃的)?(?:是|为)?\s*/,'').trim();
+      const ref=body.match(/^同第([0-3])餐[。！!，,；;]*$/);
+      const source=ref?[...rows].reverse().find(r=>r.meal===labels[+ref[1]]):/^同上[。！!，,；;]*$/.test(body)?rows.at(-1):null;
+      if(ref && !source)return;
+      const entries=source?source.entries:body.split(/[，,；;、。\n]|以及|还有|和|(?=喝了|吃了)/)
+        .map(s=>s.trim()).filter(s=>s&&!/^(我|又|还|然后|再)$/.test(s)).map(readPortion);
+      if(entries.length)for(const name of [...pending,label])rows.push({meal:name,entries:entries.map(e=>({...e}))});
+      pending.length=0;
+    };
+    if(!parts.length)add(meal,text.replace(/^(今天|今日|昨天|昨晚)/,''));
+    parts.forEach(([word],i)=>{
+      const label=labelOf(word);
+      const raw=text.slice(parts[i].index+word.length,parts[i+1]?.index);
+      if(parts[i+1] && /^(和|与|及|还有|以及|跟|、|，|,|\/)?$/.test(raw.trim()))pending.push(label);
+      else add(label,raw);
+    });
+    return rows;
+  }
+  function lineFoods(entry){
+    if(['娃哈哈AD钙奶','阿萨姆奶茶','王老吉','凉茶'].includes(foodKey(entry.name)))return [];
+    return Nutri.parseFoods(entry.name.replace(/^水煮蛋$/,'鸡蛋'));
+  }
+  function mealSummary(records){
+    const names=new Set(records.flatMap(r=>r.entries?.map(e=>e.name)||r.foods||[]));
+    return records.length?new Set(records.map(r=>r.meal)).size+' 餐 · '+names.size+' 种食物':'—';
+  }
+  function renderPortions(rows){
+    const box=$('meal-split'),single=$('nutri-meal');
+    box.replaceChildren();
+    single.disabled=rows.length>1;
+    if(rows.length===1)single.value=rows[0].meal;
+    for(const row of rows){
+      const group=document.createElement('section');
+      group.innerHTML='<p><select aria-label="所属餐次">'+single.innerHTML+'</select><button type="button" class="link-btn">＋ 食物</button></p>';
+      const select=group.querySelector('select');
+      select.value=row.meal;
+      select.onchange=()=>{if(rows.length===1)single.value=select.value;};
+      const add=entry=>{
+        const line=document.createElement('div');
+        line.className='portion';
+        line.innerHTML='<input aria-label="食物名称" placeholder="食物名称" required><button type="button" aria-label="移除食物">×</button>';
+        const input=line.querySelector('input');
+        input.value=entry.name||'';
+        line.querySelector('button').onclick=()=>{line.remove();refreshPortions();};
+        input.oninput=refreshPortions;
+        group.append(line);
+        return input;
+      };
+      group.querySelector('button').onclick=()=>{add({}).focus();refreshPortions();};
+      row.entries.forEach(add);
+      box.append(group);
+    }
+    single.onchange=()=>{if(rows.length===1)box.querySelector('select').value=single.value;};
+    refreshPortions();
+  }
+  function readMeals(){
+    const groups=new Map();
+    for(const group of $('meal-split').children){
+      const meal=group.querySelector('select').value;
+      for(const line of group.querySelectorAll('.portion')){
+        const entry={name:line.querySelector('input').value.trim()};
+        if(!groups.has(meal))groups.set(meal,[]);
+        groups.get(meal).push(entry);
+      }
+    }
+    return [...groups].map(([meal,entries])=>({meal,entries,raw:entries.map(e=>e.name).join('、'),
+      foods:entries.flatMap(lineFoods)}));
+  }
+  function refreshPortions(){
+    const rows=readMeals();
+    $('meal-total').textContent=rows.length?rows.length+' 餐 · '+rows.flatMap(r=>r.entries).length+' 项':'';
+    renderFoodSources(rows.map(r=>r.entries.map(e=>e.name).join('、')).join('、'));
+    if(mealRecipeId||editingNutriId)return;
+    const box=$('meal-stock');
+    box.replaceChildren();
+    const entries=rows.flatMap(r=>r.entries);
+    const matches=state.items.filter(it=>it.quantity>0&&!statusOf(it).expired&&entries.some(e=>e.name&&foodKey(e.name)===foodKey(it.name))).sort(useOrder);
+    if(!matches.length)return;
+    const panel=document.createElement('details');
+    panel.className='xm-panel';
+    panel.innerHTML='<summary>同步库存 · 可选 '+matches.length+' 批</summary><small>只记餐无需勾选。扣减库存请另填实际用量，修改食物后需重新勾选。</small>';
+    for(const it of matches){
+      const line=document.createElement('div');
+      line.className='use-stock';
+      line.innerHTML='<label><input type="checkbox" data-use="'+escapeHtml(it.id)+'"><span>'+escapeHtml(it.name+' · '+it.location+' · 剩 '+it.quantity+it.unit)+'</span></label><input disabled type="number" aria-label="扣减数量" step="any" placeholder="用量">'+escapeHtml(it.unit);
+      const [check,qty]=line.querySelectorAll('input');
+      check.onchange=()=>{qty.disabled=!check.checked;};
+      panel.append(line);
+    }
+    box.append(panel);
+  }
+  async function onNutriSubmit(e){
+    e.preventDefault();
+    if(savingMeal)return;
+    const rows=readMeals();
+    if(!rows.length || rows.some(r=>r.entries.some(i=>!i.name)))return toast('请填写食物名称');
+    const date=$('nutri-date').value||todayStr(),ts=Date.now();
+    const records=rows.map((row,i)=>({...row,date,ts:ts+i,id:editingNutriId||'nt-'+ts+'-'+i,
+      photo:i===0?$('nutri-form').dataset.photo||'':''}));
+    if(!await saveMeal(records[0],records.slice(1)))return;
+    state.nutrition=await loadNutrition();
+    showSheet('sheet-nutri',false);
+    toast('已记录 '+records.length+' 餐');
+    refreshAfterMeal();
   }
   function cookCount(r) {
     return Number.isSafeInteger(r.cookCount) && r.cookCount>0 ? r.cookCount : 0;
@@ -2727,7 +2839,10 @@
 
   function openNutriSheet(id, prefill, recipe) {
     editingNutriId = id;
-    lastParseId = null;
+    $('meal-total').textContent='';
+    $('nutri-meal').disabled=false;
+    $('nutri-meal').onchange=null;
+    $('meal-examples').hidden=!!(id||recipe);
     const f = $('nutri-form');
     f.reset(); f.dataset.photo = '';
     $('nutri-photo-preview').style.display = 'none';
@@ -2745,7 +2860,7 @@
       $('nutri-text').value = r.raw;
       if (r.photo) { $('nutri-photo-preview').src = r.photo; $('nutri-photo-preview').style.display = 'block'; f.dataset.photo = r.photo; }
       $('nutri-del').style.display = 'block';
-      previewNutriFoods();
+      if(r.entries?.length)renderPortions([r]);else previewNutriFoods();
     } else {
       $('nutri-title').textContent = '记录一餐';
       $('nutri-del').style.display = 'none';
@@ -2753,13 +2868,17 @@
     }
     showSheet('sheet-nutri', true);
   }
-  // 输入、语音和打开编辑页只预览，主动点击解析时才写入。
-  async function previewNutriFoods(save = false) {
-    const text = $('nutri-text').value;
-    const rows = mealParts(text);
-    if ($('meal-split')) $('meal-split').innerHTML = rows.length ? '<div class="xm-panel"><b>将分成 '+rows.length+' 条记录</b>'+
-      rows.map(row=>'<p>'+row.meal+' · '+escapeHtml(row.raw)+'</p>').join('')+'</div>' : '';
-    if (save && rows.length) return logMultiple(rows);
+  function previewNutriFoods(){
+    const text=$('nutri-text').value.trim();
+    if(!$('meal-split'))return renderFoodSources(text);
+    if(!editingNutriId&&!mealRecipeId){
+      if(/^昨[天晚]/.test(text))$('nutri-date').value=addDays(todayStr(),-1);
+      else if(/^今[天日]/.test(text))$('nutri-date').value=todayStr();
+      if(/^昨晚/.test(text))$('nutri-meal').value='晚餐';
+    }
+    renderPortions(mealParts(text,$('nutri-meal').value));
+  }
+  function renderFoodSources(text){
     const { foods, unmatched } = Nutri.analyzeFoods(text);
     const box = $('nutri-preview');
     if (!foods.length) {
@@ -2785,41 +2904,6 @@
     const missing = unmatched.length
       ? '<p class="tip">未匹配到食材的片段：' + unmatched.map(escapeHtml).join('、') + '。可换成主要原料。</p>' : '';
     box.innerHTML = '<p class="tip">已识别 ' + foods.length + ' 种：' + names + '</p>' + missing + lines.join('');
-    if (!save) return;
-    const meal = $('nutri-meal').value;
-    const date = $('nutri-date').value || todayStr();
-    const id = editingNutriId || lastParseId || ('nt-' + Date.now() + Math.random().toString(36).slice(2, 6));
-    const rec = {
-      id, date, ts: Date.now(), meal, raw: text.trim() || ('智能识别 · ' + foods.length + ' 种食材'),
-      foods, kcal: kcalEstimate(foods), photo: $('nutri-form').dataset.photo || ''
-    };
-    if (!(await saveMeal(rec))) return;
-    lastParseId = id;
-    state.nutrition = await loadNutrition();
-    refreshAfterMeal();
-    toast('已计入 ' + date + ' 的饮食记录 ✓');
-  }
-  async function onNutriSubmit(e) {
-    e.preventDefault();
-    const raw = $('nutri-text').value.trim();
-    if (!raw) { toast('请填写吃了什么'); return; }
-    const rows = mealParts(raw);
-    if (rows.length) return logMultiple(rows);
-    const meal = $('nutri-meal').value;
-    const date = $('nutri-date').value || todayStr();
-    const foods = Nutri.parseFoods(raw);
-    const rec = {
-      id: editingNutriId || lastParseId || ('nt-' + Date.now() + Math.random().toString(36).slice(2, 6)),
-      date, ts: Date.now(), meal, raw, foods,
-      kcal: foods.length ? kcalEstimate(foods) : [0, 0],
-      photo: $('nutri-form').dataset.photo || ''
-    };
-    if (!(await saveMeal(rec))) return;
-    state.nutrition = await loadNutrition();
-    lastParseId = null;
-    showSheet('sheet-nutri', false);
-    toast('已记录');
-    refreshAfterMeal();
   }
   async function onNutriPhoto(e) {
     const file = e.target.files[0]; if (!file) return;
@@ -3240,7 +3324,7 @@
     const tabs = [
       ['物品',['名称','分类','位置','数量','单位','价格','购买日期','开封日期','到期日期','备注'],state.items.map(i=>[i.name,i.category,i.location,i.quantity,i.unit,i.price,i.purchaseDate,i.openDate,i.expiryDate,i.note])],
       ['菜谱',['名称','类别','下厨习惯','评分','难度','配料','步骤','来源','心得'],state.recipes.map(r=>[r.name,groupLabel(recipeGroup(r)),cookHabit(r),r.rating||'',r.level,(r.ingredients||[]).join('、'),(r.steps||[]).join(' / '),r.source,r.note])],
-      ['饮食',['日期','餐次','原文','食物','热量估算下限 kcal','热量估算上限 kcal'],state.nutrition.map(n=>[n.date,n.meal,n.raw,(n.foods||[]).join('、'),...(n.foods?.length?kcalEstimate(n.foods):['',''])])],
+      ['饮食',['日期','餐次','原文','食物','热量估算下限 kcal','热量估算上限 kcal'],state.nutrition.map(n=>[n.date,n.meal,n.raw,(n.foods||[]).join('、'),...(n.entries?['','']:n.foods?.length?kcalEstimate(n.foods):['',''])])],
       ['浪费',['日期','物品','分类','金额'],state.events.filter(e=>e.type==='waste').map(e=>[e.date,e.itemName,e.category,e.value])]
     ];
     const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+
@@ -3792,12 +3876,12 @@
         '</span></label><input aria-label="'+escapeHtml(it.name)+'用量" type="number" step="any" inputmode="decimal" value="'+Math.min(it.quantity,1)+'">'+escapeHtml(it.unit)+'</div>').join('');
     box.querySelectorAll('input[type=number]').forEach(input=>input.oninput=()=>input.parentElement.querySelector('[data-use]').checked=true);
   }
-  async function saveMeal(rec) {
+  async function saveMeal(rec,others=[]) {
     if (savingMeal) return false;
     savingMeal = true;
     try {
       rec.recipeId = mealRecipeId;
-      const changes = [{store:'nutrition',put:rec}];
+      const changes = [{store:'nutrition',put:rec},...others.map(add=>({store:'nutrition',add}))];
       for (const input of $('meal-stock').querySelectorAll('[data-use]:checked')) {
         const it = state.items.find(i => i.id === input.dataset.use);
         const amount=input.closest('.use-stock').querySelector('input[type=number]').valueAsNumber;
@@ -3807,7 +3891,7 @@
       }
       await DB.commit(changes,'做饭扣减');
       $('meal-stock').innerHTML = '';
-      if (changes.length > 1) {
+      if (changes.length > 1+others.length) {
         state.items = await DB.getAllItems();
         state.events = await DB.getAllEvents();
         markCalDirty();
@@ -3853,7 +3937,7 @@
     await persistPersonal();
     applyPersonal();
     state.nutrition = await loadNutrition();
-    renderAliases(); renderNutrition(); previewNutriFoods();
+    renderAliases(); renderNutrition(); refreshPortions();
   }
   function refreshAfterMeal() {
     const view = document.querySelector('.view.active')?.id;

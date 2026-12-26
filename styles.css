@@ -727,3 +727,16 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #day-menu #quick-foods{margin:10px 0 0}
 #data-report{font-size:14px;overflow-wrap:anywhere}
 #data-report button{display:block;text-align:left;white-space:normal}
+
+#meal-examples{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;margin-bottom:10px}
+#meal-examples[hidden]{display:none}
+#meal-examples button,.portion button{background:var(--soft);color:var(--primary);border:0;border-radius:10px;min-height:34px;padding:0 8px}
+#meal-split section{background:var(--bg);padding:10px;border-radius:14px;margin:10px 0}
+#meal-split p{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}
+#meal-split select{font-size:16px;border:0;color:var(--primary);background:transparent;font-weight:bold}
+.portion{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.portion input{font-size:16px;min-width:0;width:100%;padding:8px 5px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+#meal-total{display:block;color:var(--primary);margin-top:10px}
+
+#meal-examples{flex-wrap:wrap}
+#meal-split .portion button{color:var(--primary)}

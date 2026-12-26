@@ -121,6 +121,59 @@ async function test(){
  await buyPage.click('[data-view=nutrition]');
  await buyPage.click('#today-meals button:has-text("晚餐")');
  assert.equal(await buyPage.inputValue('#nutri-meal'),'晚餐');
+ await buyPage.click('#meal-examples button:first-child');
+ const paired=buyPage.locator('#meal-split section');
+ assert.equal(await buyPage.inputValue('#nutri-text'),'午餐和晚餐是西红柿炒鸡蛋和米饭');
+ assert.equal(await paired.count(),2);
+ for(const [i,label] of ['午餐','晚餐'].entries()){
+   assert.equal(await paired.nth(i).locator('select').inputValue(),label);
+   const names=paired.nth(i).locator('[aria-label="食物名称"]');
+   assert.deepEqual(await names.evaluateAll(els=>els.map(el=>el.value)),['西红柿炒鸡蛋','米饭']);
+ }
+ assert.equal(await buyPage.locator('#meal-split input[type=number]').count(),0);
+ await buyPage.waitForSelector('#undo-delete',{state:'hidden',timeout:12000});
+ await buyPage.locator('#meal-split').screenshot({path:path.join(root,'previews','shared-meals.png')});
+ await paired.first().locator('input').last().fill('面条');
+ assert.equal(await paired.last().locator('input').last().inputValue(),'米饭');
+ for(const a of ['早餐','午餐','晚餐','加餐'])for(const b of ['早餐','午餐','晚餐','加餐']){
+   if(a===b)continue;
+   for(const text of [a+'和'+b+'是鸡蛋和牛奶',a+'：鸡蛋和牛奶，'+b+'同'+a]){
+     await buyPage.fill('#nutri-text',text);
+     assert.deepEqual(await paired.locator('select').evaluateAll(es=>es.map(e=>e.value)),[a,b]);
+     assert.deepEqual(await paired.locator('input').evaluateAll(es=>es.map(e=>e.value)),['鸡蛋','牛奶','鸡蛋','牛奶']);
+   }
+ }
+ await buyPage.fill('#nutri-text','早餐、午餐和晚餐都是鸡蛋和牛奶');
+ assert.equal(await paired.count(),3);
+ await buyPage.fill('#nutri-text','中午和晚上都吃了西红柿炒鸡蛋和米饭');
+ assert.equal(await paired.count(),2);
+ await buyPage.fill('#nutri-text','午餐：米饭半碗，晚餐同午餐');
+ assert.equal(await paired.last().locator('input').last().inputValue(),'米饭');
+ await buyPage.fill('#nutri-text','');
+ await buyPage.click('#meal-examples button:last-child');
+ await buyPage.click('#nutri-parse');
+ assert.equal(await buyPage.locator('#meal-split section').count(),4);
+ assert.equal(await buyPage.evaluate(async()=> (await DB.getAllNutrition()).length),0);
+ const firstFood=buyPage.locator('.portion').first();
+ assert.equal(await firstFood.locator('input').first().inputValue(),'娃哈哈AD钙奶');
+ assert.equal(await buyPage.locator('.portion').nth(2).locator('input').first().inputValue(),'米饭');
+ await firstFood.locator('input').first().fill('鲜奶');
+ await buyPage.click('#meal-stock summary');
+ const selected=buyPage.locator('#meal-stock [data-use]').first();
+ assert.equal(await selected.isChecked(),false);
+ await selected.check();
+ await selected.locator('..').locator('..').locator('input[type=number]').fill('1');
+ await buyPage.locator('#meal-split').scrollIntoViewIfNeeded();
+ await buyPage.screenshot({path:path.join(root,'previews','meal-editor.png')});
+ await buyPage.click('#nutri-form [type=submit]');
+ await buyPage.waitForSelector('#sheet-nutri',{state:'hidden'});
+ assert.equal(await buyPage.evaluate(async()=> (await DB.getAllNutrition()).length),4);
+ assert.equal(await buyPage.evaluate(async()=> (await DB.getAllItems()).filter(i=>i.name==='鲜奶').reduce((n,i)=>n+i.quantity,0)),4);
+ await buyPage.click('#today-meals button:first-child');
+ assert.equal(await firstFood.locator('input').last().inputValue(),'鲜奶');
+ await buyPage.click('#nutri-form [type=submit]');
+ await buyPage.waitForSelector('#sheet-nutri',{state:'hidden'});
+ assert.equal(await buyPage.evaluate(async()=> (await DB.getAllItems()).filter(i=>i.name==='鲜奶').reduce((n,i)=>n+i.quantity,0)),4);
  await buyPage.reload();
  await buyPage.evaluate(async()=>{
    const cache=await caches.open('item-keeper-v999');
@@ -255,12 +308,12 @@ async function test(){
  await p.waitForSelector('#meal-split p');assert.equal(await p.locator('#meal-split p').count(),3);
  await p.click('#nutri-form [type=submit]');
  await p.waitForSelector('#sheet-nutri:not(.show)',{state:'attached'});
- await nav('nutrition'); assert.match(await p.textContent('#nutri-kcal'),/kcal/);
+ await nav('nutrition'); assert.match(await p.textContent('#nutri-kcal'),/种食物/);
  assert.equal(await p.evaluate(async()=> (await DB.getAllNutrition()).length),3);
  await p.click('details:has(#meal-month) summary');
  await p.click('#meal-month [data-prev]');await p.click('#meal-month [data-next]');
  await p.click('#meal-month [data-date]:enabled');
- assert.match(await p.textContent('#nutri-manage-list'),/kcal/);
+ assert.match(await p.textContent('#nutri-manage-list'),/种食物/);
  await p.click('#nutri-manage-cancel');
  await nav('home');await p.click('#quick-save');
  await p.fill('#r-link','可乐鸡翅 https://xhslink.com/o/abc\n烧烤牛肉 https://xhslink.com/o/xyz');
@@ -442,7 +495,7 @@ async function test(){
      await img.decode();
    }
  });
- await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/kcal/);
+ await nav('nutrition');assert.match(await p.textContent('#nutri-kcal'),/种食物/);
  await nav('items');
  await p.click('#fab-add');
  await p.locator('#stock-helper button').first().click();

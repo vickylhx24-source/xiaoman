@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=44">
+  <link rel="stylesheet" href="./styles.css?v=45">
 </head>
 <body>
   <header class="appbar">
@@ -193,7 +193,7 @@
       <details id="today-analysis" class="xm-panel">
         <summary>今日营养 <small id="nutri-kcal">—</small></summary>
         <p><span id="nutri-score-label">营养来源覆盖率</span> <b id="nutri-score">—</b></p>
-        <p id="nutri-tip" class="tip">热量按每种食材一份粗估，未按重量计算。来源覆盖率不代表摄入量达标。</p>
+        <p id="nutri-tip" class="tip">只统计记录过的食物和营养来源。来源覆盖率不代表摄入量达标。</p>
         <div class="seg small" id="nutri-prog-seg">
           <button class="seg-btn active" data-cat="维生素">维生素</button>
           <button class="seg-btn" data-cat="矿物质">矿物质</button>
@@ -515,13 +515,16 @@
         </label>
         <label>日期<input id="nutri-date" type="date"></label>
       </div>
+      <div id="meal-examples">示例填入 <button type="button">两餐相同</button><button type="button">简单</button><button type="button">早午餐</button><button type="button">自由描述</button></div>
       <label>吃了什么 *<textarea id="nutri-text" rows="3" placeholder="可一次写多餐，如早上鸡蛋牛奶，中午竹笋炒肉，晚上苹果酸奶"></textarea></label>
       <div class="btn-row">
         <button type="button" id="nutri-voice" class="icon-btn" title="语音">🎙️</button>
         <button type="button" id="nutri-photo" class="icon-btn" title="拍照">🖼️</button>
-        <button type="button" id="nutri-parse" class="block-btn outline small">✨ 解析并记录</button>
+        <button type="button" id="nutri-parse" class="block-btn outline small">识别并预览</button>
       </div>
       <input type="file" id="nutri-file" accept="image/*" capture="environment" hidden>
+      <b id="meal-total"></b>
+      <small class="tip">直接修改餐次和食物名称。重新修改原文会重建明细。多餐照片保存在第一餐。</small>
       <div id="meal-split" aria-live="polite"></div>
       <div id="meal-stock"></div>
       <details class="xm-panel"><summary>记住食物别名</summary>
@@ -531,7 +534,7 @@
         <button id="alias-save" class="link-btn" type="button">保存关联</button>
         <div id="alias-list"></div>
       </details>
-      <div id="nutri-preview" class="nutri-preview"></div>
+      <details class="xm-panel"><summary>查看营养来源</summary><div id="nutri-preview" class="nutri-preview"></div></details>
       <img id="nutri-photo-preview" class="photo-preview" alt="照片" style="display:none">
       <div class="sheet-actions">
         <button type="button" id="nutri-del" class="block-btn danger" style="display:none">删除</button>
@@ -549,11 +552,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=44"></script>
-  <script src="./js/db.js?v=44"></script>
-  <script src="./js/recipes.js?v=44"></script>
-  <script src="./js/nutrition.js?v=44"></script>
-  <script src="./js/spaces.js?v=44"></script>
-  <script src="./js/app.js?v=44"></script>
+  <script src="./js/knowledge.js?v=45"></script>
+  <script src="./js/db.js?v=45"></script>
+  <script src="./js/recipes.js?v=45"></script>
+  <script src="./js/nutrition.js?v=45"></script>
+  <script src="./js/spaces.js?v=45"></script>
+  <script src="./js/app.js?v=45"></script>
 </body>
 </html>

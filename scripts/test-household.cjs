@@ -110,7 +110,7 @@ async function run() {
   assert.equal(a.weekData().counts.size,2);
   assert.equal(a.state.nutrition[0].recipeId,r.id);
   a.showView('nutrition');
-  assert(el('nutri-kcal').textContent.includes('kcal'));
+  assert.match(el('nutri-kcal').textContent,/种食物/);
   a.openNutriSheet(null);
   el('alias-input').value='家里的小白'; el('alias-target').value='牛奶';
   await el('alias-save').onclick();

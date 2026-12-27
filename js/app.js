@@ -394,6 +394,10 @@
     $('stage-filter').onchange = renderRecipes;
     $('rec-search').addEventListener('input', (e) => { state.recFilter = e.target.value; renderRecipes(); });
     // 「我的收藏」按食材分类切换（分段条会被 renderRecipes 重建，故用事件委托）
+    $('recipe-category').onchange = e => {
+      recMineCat = e.target.value;
+      renderRecipes();
+    };
     $('rec-mine-cat').addEventListener('click', (e) => {
       const b = e.target.closest('.seg-btn'); if (!b) return;
       recMineCat = b.dataset.cat;
@@ -2380,11 +2384,22 @@
     const groups = [...new Set(['🍰 甜品', ...Object.keys(counts).sort(), ...Object.keys(RECIPE_GROUPS), '📦 其他'])];
     const cats = ['全部', ...groups];
     if (!cats.includes(recMineCat)) recMineCat = '全部';
+    const picker = $('recipe-category');
+    picker.innerHTML = cats.map(c =>
+      '<option value="'+escapeHtml(c)+'">'+(c==='全部'?'全部分类':escapeHtml(groupLabel(c)))+'</option>'
+    ).join('');
+    picker.value = recMineCat;
     const segBar = $('rec-mine-cat');
     if (segBar) {
       segBar.innerHTML = cats.map(c =>
         `<button class="seg-btn${c === recMineCat ? ' active' : ''}" data-cat="${escapeHtml(c)}">${c === '全部' ? c : recipeArt(c, 'group-icon') + escapeHtml(groupLabel(c))}<span class="seg-count">${c === '全部' ? list.length : counts[c] || 0}</span></button>`
       ).join('');
+      const selected=segBar.querySelector('.active');
+      if(selected && segBar.clientWidth){
+        const dx=selected.getBoundingClientRect().left-segBar.getBoundingClientRect().left;
+        if(dx<0 || dx+selected.offsetWidth>segBar.clientWidth)
+          segBar.scrollLeft+=dx-(segBar.clientWidth-selected.offsetWidth)/2;
+      }
     }
     if (recMineCat !== '全部') list = list.filter(r=>recipeGroup(r)===recMineCat);
     const order = $('cook-sort').value;
@@ -3817,7 +3832,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=54';
+        script.src='./js/fflate.js?v=55';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);

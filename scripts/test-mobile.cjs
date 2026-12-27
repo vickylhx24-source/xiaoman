@@ -399,6 +399,11 @@ async function test(){
  await p.selectOption('#cook-filter','often');
  assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
  await p.click('#rec-mine-cat [data-cat="🍰 甜品"]');
+ assert.equal(await p.inputValue('#recipe-category'),'🍰 甜品');
+ await p.selectOption('#recipe-category','📦 其他');
+ assert.equal(await p.locator('#rec-mine-cat .active').getAttribute('data-cat'),'📦 其他');
+ assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),0);
+ await p.selectOption('#recipe-category','全部');
  assert.equal(await p.locator('#rec-mine-grid .rec-card').count(),1);
  await snap('collection');
  await nav('me');await p.selectOption('#set-theme','dark');

@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=54">
+  <link rel="stylesheet" href="./styles.css?v=55">
 </head>
 <body>
   <header class="appbar">
@@ -203,6 +203,7 @@
         <input id="rec-search" class="rec-search" type="search" placeholder="🔍 搜索菜名 / 食材 / 标签…">
         <button id="btn-add-recipe" class="block-btn primary">＋ 新增菜谱</button>
         <div class="collection-filters">
+        <select id="recipe-category" class="rec-search" aria-label="菜品分类"></select>
         <select id="stage-filter" class="rec-search" aria-label="按状态筛选"><option value="">全部状态</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select>
         <select class="rec-search" id="cook-filter" aria-label="下厨习惯"><option value="">下厨习惯</option><option value="done">做过</option><option value="often">常做</option><option value="never">还没做</option></select>
         <select class="rec-search" id="cook-sort" aria-label="菜谱排序"><option value="">默认排序</option><option value="recent">最近做过</option><option value="rated">评分最高</option><option value="most">做得最多</option><option value="least">做得最少</option></select>
@@ -239,7 +240,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v54 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v55 · 更新记录</summary>
+        <p>v55 · 收藏菜谱可下拉选择分类，与横滑栏同步。</p>
         <p>v54 · 新增菜谱支持直接放图片、写文字或图文一起保存，链接选填。</p>
         <p>v53 · 十表库存清单、照片去重、轻量快照和列表缩略图。</p>
         <p>v52 · 收藏图鉴、纪念故事、借还记录、闲置处理、套装配件和购买凭证。</p>
@@ -630,12 +632,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=54"></script>
-  <script src="./js/db.js?v=54"></script>
-  <script src="./js/recipes.js?v=54"></script>
-  <script src="./js/nutrition.js?v=54"></script>
-  <script src="./js/spaces.js?v=54"></script>
-  <script src="./js/stockbook.js?v=54"></script>
-  <script src="./js/app.js?v=54"></script>
+  <script src="./js/knowledge.js?v=55"></script>
+  <script src="./js/db.js?v=55"></script>
+  <script src="./js/recipes.js?v=55"></script>
+  <script src="./js/nutrition.js?v=55"></script>
+  <script src="./js/spaces.js?v=55"></script>
+  <script src="./js/stockbook.js?v=55"></script>
+  <script src="./js/app.js?v=55"></script>
 </body>
 </html>

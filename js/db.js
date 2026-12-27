@@ -137,7 +137,7 @@ window.DB = (function () {
         for(const c of batch){
           const target=tx.objectStore(S[c.store]);
           if((log && c.store==='items' && !c.add) || c.expect){
-            const read=target.get(c.put?.id??c.remove);
+            const read=target.get(c.store==='settings'?c.put?.key??c.remove:c.put?.id??c.remove);
             read.onsuccess=()=>{if(!conflict) write(c,target,read.result);};
           }else write(c,target);
         }

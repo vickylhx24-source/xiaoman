@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=48">
+  <link rel="stylesheet" href="./styles.css?v=49">
 </head>
 <body>
   <header class="appbar">
@@ -89,12 +89,13 @@
       <div class="space-picker" id="space-filter"></div>
       <button class="mini" hidden id="back-dish"></button>
       <div id="shelf-nav"></div>
+      <details id="recent-stock" class="xm-panel"><summary>最近变动与收藏</summary><div></div></details>
       <button type="button" id="find-map" hidden></button>
       <div class="filters">
         <select aria-label="分类" id="filter-cat"></select>
         <select id="filter-location" aria-label="位置"></select>
         <select aria-label="使用者" id="filter-member"></select>
-        <input id="search-q" type="search" placeholder="搜索名称或位置">
+        <input id="search-q" type="search" placeholder="搜索名称、品牌或位置">
       </div>
       <div id="status-chips" class="chips-row"></div>
       <button id="audit-start" class="link-btn">空间盘点</button>
@@ -270,6 +271,17 @@
         </details>
         <button id="gallery-check" class="block-btn">检查并修复图库</button>
         <p id="gallery-result" class="tip" role="status"></p>
+        <details class="xm-panel"><summary>物品快捷操作</summary>
+          <label>卡片首选操作<select id="primary-act"><option value="use">消耗</option><option value="locate">定位</option><option value="move">移动</option><option value="buy">待购</option></select></label>
+          <p class="tip">长按物品信息或轻点插画查看详情。</p>
+        </details>
+        <details class="xm-panel" id="trash"><summary>物品回收站</summary>
+          <p class="tip">本机保留最近 20 次删除或丢弃，可整组恢复。导出的文件不含回收站。</p><div></div>
+        </details>
+        <details class="xm-panel"><summary>检查备份文件</summary>
+          <label>只检查，不导入<input id="verify-file" type="file" accept=".json,application/json"></label>
+          <p id="verify-result" role="status"></p>
+        </details>
         <details id="auto-backup" class="xm-panel"><summary>本机自动备份</summary>
           <p class="tip">数据变更后自动保存，保留最近 3 个备份日。清除浏览器数据会同时删除本机快照，请定期导出文件。</p>
           <button class="mini" id="snapshot-now">立即备份</button>
@@ -434,6 +446,8 @@
       </details>
       <details class="xm-panel item-extra"><summary>价格、备注与更多 · 选填</summary>
         <label>采购来源<input id="item-source" maxlength="80" list="sources" placeholder="选填，如超市、京东"></label>
+        <label>品牌<input id="item-brand" maxlength="60" list="stock-brands" placeholder="选填，可选已有品牌"></label>
+        <datalist id="stock-brands"></datalist>
         <datalist id="sources"><option>超市</option><option>京东</option><option>淘宝</option><option>菜市场</option></datalist>
         <div class="two"><label>单价（元）<input id="item-price" type="number" min="0" step="0.01" placeholder="选填"></label><label>使用者<select id="item-member"></select></label></div>
         <label>原购数量 · 选填<input id="purchase-qty" type="number" min="0" step="any" placeholder="默认取首次入库数量"></label>
@@ -574,11 +588,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=48"></script>
-  <script src="./js/db.js?v=48"></script>
-  <script src="./js/recipes.js?v=48"></script>
-  <script src="./js/nutrition.js?v=48"></script>
-  <script src="./js/spaces.js?v=48"></script>
-  <script src="./js/app.js?v=48"></script>
+  <script src="./js/knowledge.js?v=49"></script>
+  <script src="./js/db.js?v=49"></script>
+  <script src="./js/recipes.js?v=49"></script>
+  <script src="./js/nutrition.js?v=49"></script>
+  <script src="./js/spaces.js?v=49"></script>
+  <script src="./js/app.js?v=49"></script>
 </body>
 </html>

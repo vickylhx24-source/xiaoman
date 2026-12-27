@@ -207,6 +207,7 @@
       previewArt();
     });
     let gesture;
+    bindStockShortcuts();
     $('items-list').addEventListener('touchstart',e=>{
       const t=e.touches[0];
       gesture=e.touches.length===1?{card:e.target.closest('.card'),x:t.clientX,y:t.clientY}:null;
@@ -1060,6 +1061,7 @@
       $('item-finish').value = it.finishDate || '';
       $('item-shelf').value = it.shelfAfterOpen;
       $('item-barcode').value = it.barcode;
+      $('item-brand').value=it.brand||'';
       $('item-source').value=it.purchaseSource||'';
       $('item-price').value = it.price;
       $('purchase-qty').value=copy?'':it.purchaseQty||'';
@@ -1104,6 +1106,7 @@
       finishDate: $('item-finish').value,
       shelfAfterOpen: $('item-shelf').value === '' ? '' : Number($('item-shelf').value),
       barcode: $('item-barcode').value.trim(),
+      brand:$('item-brand').value.trim(),
       purchaseSource:$('item-source').value.trim(),
       price: $('item-price').value === '' ? '' : Number($('item-price').value),
       purchaseQty:$('purchase-qty').valueAsNumber||'',
@@ -1440,7 +1443,8 @@
       const section=document.createElement('section'),s=statusOf(row);
       line(section,[row.id===id?'当前批次':'',row.quantity+row.unit,row.location||'未定位',row.member,
         s.opened?'已开封':'',s.eff?s.eff+(s.expired?' 已过期':' 到期'):''].filter(Boolean).join(' · '));
-      line(section,[row.purchaseDate||(row.createdAt&&localDate(new Date(row.createdAt))),row.purchaseSource,
+      if(row.note)line(section,'备注 · '+row.note);
+      line(section,[row.brand,row.purchaseDate||(row.createdAt&&localDate(new Date(row.createdAt))),row.purchaseSource,
         row.price!=='' && row.price!=null?'¥'+row.price+'/'+row.unit:''].filter(Boolean).join(' · '));
       const type=KB.typeOf(row);
       line(section,[type,...Object.entries(row.attributes||{}).filter(([k,v])=>attributeLabels[k]&&v).map(([k,v])=>attributeLabels[k]+' '+v)].join(' · '));
@@ -1508,7 +1512,71 @@
     renderItems();
     $('space-map').scrollIntoView({block:'start'});
   }
+  function bindStockShortcuts(){
+    const list=$('items-list');
+    let timer,start;
+    const cancel=()=>{clearTimeout(timer);start=null;};
+    list.addEventListener('pointerdown',e=>{
+      cancel();
+      if(e.button!==0||!e.isPrimary||$('batch-tools').open||!e.target.closest('.card-body')||e.target.closest('button,input'))return;
+      start=e;
+      const id=e.target.closest('.card').querySelector('.stock-detail').dataset.id;
+      timer=setTimeout(()=>{cancel();stockDetail(id);},550);
+    });
+    list.addEventListener('pointermove',e=>{
+      if(start&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>9)cancel();
+    });
+    for(const type of ['pointerup','pointercancel','pointerleave'])list.addEventListener(type,cancel);
+    $('primary-act').onchange=async e=>{
+      state.settings.personal.primaryAct=e.target.value;
+      await persistPersonal();renderItems();
+    };
+    $('recent-stock').ontoggle=renderRecent;
+    $('trash').ontoggle=renderTrash;
+    $('verify-file').onchange=async e=>{
+      const file=e.target.files[0];if(!file)return;
+      e.target.value='';
+      const out=$('verify-result');
+      out.textContent='检查中…';
+      try{
+        const data=JSON.parse(await file.text());
+        checkRecords(data);
+        const missing=dataStores.filter(k=>!Array.isArray(data[k]));
+        if(missing.length)throw Error('缺少数据表 · '+missing.join('、'));
+        if(KB.cascade(data.items,[]).length)throw Error('容器与物品位置不一致');
+        out.textContent='记录结构和容器关联通过检查 · '+data.items.length+' 批物品 · '+data.recipes.length+' 道菜谱 · '+data.nutrition.length+' 条饮食记录'+(data.settings?'':' · 未含偏好设置');
+      }catch(err){out.textContent='检查失败 · '+(err instanceof SyntaxError?'文件格式错误':err.message);}
+    };
+  }
+  function renderRecent(){
+    const panel=$('recent-stock');
+    if(!panel.open)return;
+    const box=panel.querySelector('div');
+    box.replaceChildren();
+    const rows=state.items.filter(i=>i.quantity>0).sort((a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0));
+    function group(label,key,items,limit,click){
+      const seen=new Set(),section=document.createElement('section');
+      for(const it of items){
+        const text=key(it);
+        if(!text||seen.has(text))continue;
+        seen.add(text);
+        const button=document.createElement('button');
+        button.className='mini';button.textContent=text;button.onclick=()=>click(it);
+        section.append(button);
+        if(seen.size===limit)break;
+      }
+      if(seen.size)box.append(label,section);
+    }
+    group('最近变动',i=>i.name,rows,6,i=>stockDetail(i.id));
+    group('最近位置',i=>i.location,rows,4,i=>{
+      jumpToSpace('');$('filter-location').value=i.location;$('filter-location').onchange();
+    });
+    group('收藏',i=>i.name,rows.filter(favorite),Infinity,i=>stockDetail(i.id));
+    if(!rows.length)box.textContent='暂无在库物品';
+  }
   function renderItems() {
+    renderRecent();
+    $('stock-brands').replaceChildren(...[...new Set(state.items.map(i=>i.brand).filter(Boolean))].map(b=>new Option(b,b)));
     const f = state.filter;
     const pick = $('filter-location'), place = pick.value;
     const places = [...new Set(state.items.map(i=>i.location).filter(Boolean))];
@@ -1516,7 +1584,7 @@
     if (places.includes(place)) pick.value = place;
     const rooms=Object.keys(Spaces.rooms);
     const stock=state.items.filter(i=>i.quantity>0);
-    const matchText=i=>[i.name,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase());
+    const matchText=i=>[i.name,i.brand,i.location,Spaces.describe(i.location).search].join(' ').toLowerCase().includes(f.q.toLowerCase());
     const targets=f.q ? stock.filter(matchText) : stock;
     const selectTier=(value,status,missing)=>jumpToSpace(value,true,status,missing);
     const thumbnail=it=>itemThumbnail(it.name,it.category,it.art,true);
@@ -1573,6 +1641,8 @@
     else if (f.status==='finished') list=list.filter(i=>i.quantity<=0);
     list.sort((a,b)=>rank(b)-rank(a) || Number(favorite(b))-Number(favorite(a)) || (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
     const box = $('items-list');
+    const preferred=state.settings.personal.primaryAct;
+    box.dataset.primary=['move','locate','buy'].includes(preferred)?preferred:'use';
     if (!list.length) { box.innerHTML = state.items.length ? '<p class="empty">没有符合条件的物品</p>' : '<p class="empty">点击 + 添加物品</p>'; return; }
     const groups = new Map();
     for (const item of list) {
@@ -1640,7 +1710,7 @@
       badges+='<span class="badge gray">'+escapeHtml('折合 '+full+it.packKind+(loose?' + '+loose+it.unit:''))+'</span>';
     }
     const expLine = s.eff && it.quantity>0 && !s.expiring && !s.expired ? ' · '+escapeHtml(s.eff.slice(5))+' 到期' : '';
-    const photo = it.photo && !it.art ? `<img class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art);
+    const photo = it.photo && !it.art ? `<img loading="lazy" class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art,true);
     if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate.slice(5))+'</span>';
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
@@ -3518,6 +3588,8 @@
     finally{check.disabled=false;}
   }
   function renderMe() {
+    $('primary-act').value=state.settings.personal.primaryAct||'use';
+    renderTrash();
     if($('data-check').open)inspectData();
     layoutHome();renderHistory();listSnapshots();
     renderBackupHint();
@@ -3689,42 +3761,46 @@
     persistPersonal(); renderBackupHint();
     toast('备份已导出');
   }
+  function checkRecords(data){
+    if (data.app !== 'item-keeper' || !Array.isArray(data.items)) throw Error('格式错误');
+
+    const changes = [];
+    for (const store of dataStores) {
+      if(data[store]!=null && !Array.isArray(data[store])) throw Error(store+' 记录格式错误');
+      const ids=new Set();
+      for (const record of data[store] || []) {
+        if (!record.id || ids.has(record.id)) throw Error('编号无效');
+        ids.add(record.id);
+        if(['items','recipes','shopping'].includes(store) && typeof record.name!=='string') throw Error(store+' 记录格式错误');
+        if(store==='items' && (record.quantity==null || String(record.quantity).trim()==='' || !Number.isFinite(Number(record.quantity)) || record.quantity<0)) throw Error(store+' 记录格式错误');
+        if(store==='recipes' && ['ingredients','steps','tags','images'].some(k=>record[k]!=null && !Array.isArray(record[k]))) throw Error(store+' 记录格式错误');
+        if(['events','nutrition'].includes(store) && typeof record.date!=='string') throw Error(store+' 记录格式错误');
+        changes.push({store,put:record});
+      }
+    }
+    const settings = {...state.settings};
+    for (const key of Object.keys(settings)) {
+      if (!Object.hasOwn(data.settings || {},key)) continue;
+      settings[key] = data.settings[key];
+      changes.push({store:'settings',put:{key,value:settings[key]}});
+    }
+    if (!settings.categoryDays || typeof settings.categoryDays!=='object' || Array.isArray(settings.categoryDays)) throw Error('分类提醒无效');
+    const p = settings.personal;
+    if (!p || (p.favorites!=null&&!Array.isArray(p.favorites)) || ![p.aliases,p.categories,p.locations].every(Array.isArray) ||
+        !p.aliases.every(a=>Array.isArray(a) && a.length===2) ||
+        !p.categories.every(c=>typeof c.id==='string')) throw Error('设置无效');
+    const profile = {...state.nutritionProfile,...data.nutritionProfile};
+    changes.push({store:'settings',put:{key:'nutritionProfile',value:profile}});
+    if(!Array.isArray(settings.members) || !settings.members.every(m=>typeof m==='string')) throw Error();
+    return {changes,settings,profile};
+  }
   function importData(e) {
     const file = e.target.files[0]; if (!file) return;
     const reader = new FileReader();
     reader.onload = async () => {
       try {
         const data = JSON.parse(reader.result);
-        if (data.app !== 'item-keeper' || !Array.isArray(data.items)) throw Error('格式错误');
-
-        const changes = [];
-        for (const store of dataStores) {
-          if(data[store]!=null && !Array.isArray(data[store])) throw Error();
-          const ids=new Set();
-          for (const record of data[store] || []) {
-            if (!record.id || ids.has(record.id)) throw Error('编号无效');
-            ids.add(record.id);
-            if(['items','recipes','shopping'].includes(store) && typeof record.name!=='string') throw Error();
-            if(store==='items' && (!Number.isFinite(Number(record.quantity)) || record.quantity<0)) throw Error();
-            if(store==='recipes' && ['ingredients','steps','tags','images'].some(k=>record[k]!=null && !Array.isArray(record[k]))) throw Error();
-            if(['events','nutrition'].includes(store) && typeof record.date!=='string') throw Error();
-            changes.push({store,put:record});
-          }
-        }
-        const settings = {...state.settings};
-        for (const key of Object.keys(settings)) {
-          if (!Object.hasOwn(data.settings || {},key)) continue;
-          settings[key] = data.settings[key];
-          changes.push({store:'settings',put:{key,value:settings[key]}});
-        }
-        if (!settings.categoryDays || typeof settings.categoryDays!=='object' || Array.isArray(settings.categoryDays)) throw Error('分类提醒无效');
-        const p = settings.personal;
-        if (![p.aliases,p.categories,p.locations].every(Array.isArray) ||
-            !p.aliases.every(a=>Array.isArray(a) && a.length===2) ||
-            !p.categories.every(c=>typeof c.id==='string')) throw Error('设置无效');
-        const profile = {...state.nutritionProfile,...data.nutritionProfile};
-        changes.push({store:'settings',put:{key:'nutritionProfile',value:profile}});
-        if(!Array.isArray(settings.members) || !settings.members.every(m=>typeof m==='string')) throw Error();
+        const {changes,settings,profile}=checkRecords(data);
         if(!confirm('导入 '+data.items.length+' 批物品、'+(data.recipes?.length||0)+' 道菜谱、'+(data.nutrition?.length||0)+' 条饮食记录。相同编号会被覆盖，本机会保留最近一次导入前的快照，继续吗？')) return;
         const db=await DB.open();
         const stores=[...dataStores,'settings'];
@@ -3755,7 +3831,8 @@
   }
   async function clearAll() {
     if (!confirm('确定清空全部物品、待购、统计和饮食记录？此操作不可恢复（请先导出备份）')) return;
-    await DB.commit([...['items','shopping','events','nutrition'].map(store=>({store,clear:true})),{store:'settings',remove:'beforeImport'}]);
+    await DB.commit([...['items','shopping','events','nutrition'].map(store=>({store,clear:true})),{store:'settings',remove:'beforeImport'},{store:'settings',remove:'stockTrash'}]);
+    $('undo-delete').hidden=true;renderTrash();
     $('rollback-import').hidden=true;
     state.items = []; state.shopping = []; state.events = []; state.nutrition = [];
     toast('已清空'); renderItems(); renderHome();
@@ -4691,12 +4768,72 @@
     renderStats();
   }
   let undoTimer;
+  function trashChange(previous,value){
+    const key='stockTrash';
+    return previous?{store:'settings',expect:{key,value:previous},put:{key,value}}:
+      {store:'settings',add:{key,value}};
+  }
+  async function finishTrash(id,restore){
+    const previous=await DB.getSetting('stockTrash');
+    const entry=previous?.find(r=>r.id===id);
+    if(!entry)throw Error('记录已移除');
+    const changes=[trashChange(previous,previous.filter(r=>r.id!==id))];
+    if(restore){
+      for(const add of entry.rows)changes.push({store:'items',add});
+      if(entry.wasteId)changes.push({store:'events',remove:entry.wasteId});
+    }
+    await DB.commit(changes,'撤销删除');
+    if($('undo-delete').dataset.trash===id)$('undo-delete').hidden=true;
+    if(restore){
+      state.items=await DB.getAllItems();
+      state.events=await DB.getAllEvents();
+      markCalDirty();
+    }
+    await renderTrash();
+  }
+  async function renderTrash(){
+    const box=$('trash').querySelector('div');
+    if(!$('trash').open){box.replaceChildren();return;}
+    const entries=await DB.getSetting('stockTrash')||[];
+    if(!$('trash').open)return;
+    box.textContent=entries.length?'':'回收站为空';
+    for(const entry of entries){
+      const section=document.createElement('section');
+      section.textContent=new Date(entry.ts).toLocaleString()+' · '+entry.rows.length+' 批';
+      const info=document.createElement('p');
+      info.textContent=entry.rows.map(i=>i.name+' × '+i.quantity+(i.unit||'')+' · '+(i.location||'未定位')).join('、');
+      section.append(info);
+      for(const restore of [true,false]){
+        const btn=document.createElement('button');
+        btn.className='link-btn';btn.textContent=restore?'恢复':'永久删除';
+        btn.onclick=async()=>{
+          if(!restore&&!confirm('永久移除这组回收记录？'))return;
+          try{
+            await finishTrash(entry.id,restore);
+            renderMe();toast(restore?'已恢复':'已永久移除');
+          }catch{toast('操作失败，请检查原容器和重复编号');}
+        };
+        section.append(btn);
+      }
+      box.append(section);
+    }
+  }
   async function removeRecords(store,ids,waste) {
     const old = state[store].filter(r=>ids.includes(r.id));
     const changes = ids.map(remove=>({store,remove}));
+    let entry;
+    if(store==='items'){
+      if(!old.length)return;
+      const previous=await DB.getSetting('stockTrash');
+      entry={id:Date.now()+'-'+Math.random(),ts:Date.now(),rows:old,wasteId:waste?.id};
+      const byId=new Map(old.map(i=>[i.id,i]));
+      for(const c of changes)c.expect=byId.get(c.remove);
+      changes.push(trashChange(previous,[entry,...(previous||[])].slice(0,20)));
+    }
     if (waste) changes.push({store:'events',put:waste});
     await DB.commit(changes,waste?'丢弃':'删除');
     const button = $('undo-delete');
+    button.dataset.trash=entry?.id||'';
     clearTimeout(undoTimer);
     button.hidden = false;
     button.textContent = '已删除 '+old.length+' 条 · 撤销';
@@ -4705,7 +4842,8 @@
       try {
         const restore = old.map(add=>({store,add}));
         if (waste) restore.push({store:'events',remove:waste.id});
-        await DB.commit(restore,'撤销删除');
+        if(entry)await finishTrash(entry.id,true);
+        else await DB.commit(restore,'撤销删除');
         if (waste) state.events = await DB.getAllEvents();
         state[store] = await ({items:DB.getAllItems,recipes:DB.getAllRecipes,nutrition:loadNutrition,shopping:DB.getAllShopping,events:DB.getAllEvents})[store]();
         if (store === 'items') markCalDirty();

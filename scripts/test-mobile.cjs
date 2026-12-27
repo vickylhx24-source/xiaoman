@@ -39,6 +39,16 @@ async function test(){
  await buyPage.click('[data-view=reminders]');
  assert.match(await buyPage.textContent('#idle-stock'),/3 批待核对/);
  await buyPage.click('[data-view=items]');
+ await buyPage.click('#recent-stock summary');
+ await buyPage.waitForSelector('#recent-stock button');
+ assert.match(await buyPage.textContent('#recent-stock'),/冰箱-冷藏室-第3层/);
+ await buyPage.click('#recent-stock summary');
+ const info=buyPage.locator('#items-list .card-body .meta').first();
+ await info.hover();
+ await buyPage.mouse.down();
+ await buyPage.waitForSelector('#distribution[open]');
+ await buyPage.mouse.up();
+ await buyPage.click('#distribution form button');
  await buyPage.click('[data-act=use][data-id=milk3]');
  await buyPage.click('#use-priority button');
  assert.match(await buyPage.textContent('#use-info'),/第2层/);

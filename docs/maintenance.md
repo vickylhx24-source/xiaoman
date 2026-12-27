@@ -30,11 +30,10 @@
 | 目录 | 内容 |
 | --- | --- |
 | private/inventory/ | 当前 Excel 和用户回填副本 |
-| private/inventory/archive/ | 历史生成脚本，仅供追溯，不再保留旧空白模板 |
 | private/art-source/ | 新插画原稿，仅部署 assets 内的压缩版本 |
 | scripts/excel/ | 可复用生成器，依赖链接只在本机存在 |
-| previews/excel/ | full 为全品类预览，v7、v8 为历史检查报告 |
-| previews/ | 手机模拟截图和测试日志 |
+| previews/excel/ | 生成库存模板时按需创建的预览和检查报告 |
+| previews/ | 手机模拟截图和测试日志，验收后可清理。旧版 PNG 原图可从 Git 提交 e0d021c 的父版本中查找 |
 
 private、previews、node_modules 都由 Git 忽略。不要对整个项目目录做公开文件托管或打包，尤其不要把库存表、备份和原始截图放进 PWA 资源清单。发布前检查 `git diff --cached --name-only`。
 

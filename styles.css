@@ -811,6 +811,17 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #xlsx-preview label{display:block;overflow-wrap:anywhere;padding:10px 0;line-height:1.65;border-bottom:1px solid var(--line)}
 #xlsx-preview input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary);vertical-align:middle;margin-right:8px}
 #item-next{white-space:nowrap}
+#archive-hit[hidden],#batch-tools[hidden],#undo-buy[hidden],#undo-bar:has(#undo-delete[hidden]){display:none}
+#archive-hit{margin:0 0 8px;min-height:36px}
+#undo-bar{position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--primary);color:white;border-radius:18px;display:flex;align-items:center;max-width:94vw;width:max-content;z-index:9999;box-shadow:var(--shadow)}
+#undo-bar #undo-delete{position:static;transform:none;white-space:normal;overflow-wrap:anywhere;padding:12px 16px}
+#undo-buy{color:white;background:transparent;border:0;border-left:1px solid #ffffff75;white-space:nowrap;padding:10px 14px;cursor:pointer}
+.archive-row header{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.archive-row .thumb{width:48px;height:48px;flex:none;object-fit:contain}
+.archive-row details{margin:6px 0;overflow-wrap:anywhere}
+.archive-row details p,.archive-row small{color:var(--muted);font-size:13px}
+.archive-row .mini{min-height:38px;margin-right:8px}
+.archive-row .mini:last-child{background:var(--primary);color:white}
 #space-tools[hidden],.place-links[hidden]{display:none}
 .map-options{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .map-options select{font-size:13px;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;color:var(--primary);background:var(--card);width:auto}

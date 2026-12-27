@@ -345,6 +345,59 @@ async function test(){
  await room.click('#space-tools button:has-text("取消位置收藏")');
  await room.waitForFunction(()=>document.querySelector('#space-pins').hidden);
  await spacesCtx.close();
+ // Archive and repurchase without modifying historical batches.
+ const archiveCtx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const ar=await archiveCtx.newPage();
+ ar.on('pageerror',e=>errors.push(e.message));
+ ar.setDefaultTimeout(5000);
+ await ar.goto(p.url());
+ await ar.waitForSelector('#home-plan button');
+ await ar.evaluate(async()=>{
+   const item={name:'黄萝卜',category:KB.classifyByName('黄萝卜'),unit:'个',price:2.6,brand:'农场',purchaseSource:'菜市场',
+     location:'冰箱-冷藏室-第3层',quantity:1,openDate:'2025-01-01',expiryDate:'2099-01-01',member:'我'};
+   await DB.putItem({...item,id:'old',updatedAt:1,quantity:0});
+   await DB.putItem({...item,id:'last',updatedAt:2});
+   await DB.putItem({...item,id:'first',updatedAt:3,location:'厨房-操作台'});
+ });
+ await ar.reload();
+ await ar.click('.nav-btn[data-view=items]');
+ await ar.fill('#search-q','黄萝卜');
+ const useBatch=async id=>{
+   await ar.click('#items-list [data-act=use][data-id='+id+']');
+   await ar.click('#use-form [type=submit]');
+   await ar.waitForSelector('#sheet-use',{state:'hidden'});
+ };
+ await useBatch('first');
+ assert.match(await ar.innerText('#undo-delete'),/另有 1个/);
+ assert(await ar.isHidden('#undo-buy'));
+ await useBatch('last');
+ assert.equal(await ar.locator('#items-list .card').count(),0);
+ await ar.click('#undo-delete');
+ await useBatch('last');
+ await ar.click('#undo-buy');
+ await ar.waitForSelector('#undo-buy:disabled');
+ await ar.click('#archive-hit');
+ assert.equal(await ar.locator('.archive-row').count(),1);
+ assert.match(await ar.innerText('.archive-row'),/历史 3 批/);
+ assert(await ar.isDisabled('.archive-row button:first-of-type'));
+ assert.equal(await ar.evaluate(async()=>(await DB.getAllShopping()).length),1);
+ await ar.click('.archive-row button:has-text("再次入库")');
+ assert.equal(await ar.inputValue('#item-qty'),'1');
+ assert.equal(await ar.inputValue('#item-loc'),'冰箱-冷藏室-第3层');
+ assert.equal(await ar.inputValue('#item-open'),'');
+ assert.equal(await ar.inputValue('#item-expiry'),'');
+ await ar.click('#item-form [type=submit]');
+ await ar.waitForSelector('#sheet-item',{state:'hidden'});
+ assert.equal(await ar.evaluate(async()=>(await DB.getAllShopping()).length),0);
+ const records=await ar.evaluate(()=>DB.getAllItems());
+ assert.equal(records.filter(i=>i.quantity===0).length,3);
+ assert.equal(records.find(i=>i.quantity>0).brand,'农场');
+ assert.equal(records.find(i=>i.quantity>0).purchaseSource,'菜市场');
+ await ar.reload();
+ await ar.click('.nav-btn[data-view=items]');
+ await ar.click('[data-status=finished]');
+ await ar.screenshot({path:path.join(root,'previews','repurchase.png')});
+ await archiveCtx.close();
 
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));

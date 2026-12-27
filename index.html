@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=58">
+  <link rel="stylesheet" href="./styles.css?v=59">
 </head>
 <body>
   <header class="appbar">
@@ -117,6 +117,7 @@
         <input id="search-q" type="search" placeholder="搜索名称、品牌或位置">
       </div>
       <div id="status-chips" class="chips-row"></div>
+      <button type="button" id="archive-hit" class="link-btn" hidden></button>
       <div class="inventory-toolbar">
         <button id="audit-start" class="link-btn">空间盘点</button>
         <div id="stock-style" role="group" aria-label="库存显示方式">
@@ -254,7 +255,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v58 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v59 · 更新记录</summary>
+        <p>v59 · 用完自动归档，支持查历史、加入待购和再次入库。</p>
         <p>v58 · 收藏完整位置、搜索高亮层位、按房间查看未登记位置，记录整理和盘点日期。</p>
         <p>v57 · 物品页的空间统计、最近变动和图鉴借还合并为一行快捷入口。</p>
         <p>v56 · 连续录入、Excel 逐批更新、快照核验、列表位置记忆和长页返回顶部。</p>
@@ -650,15 +652,15 @@
     <div class="sheet-body" id="nutri-manage-list"></div>
   </div>
 
-  <button id="undo-delete" hidden>撤销删除</button>
+  <div id="undo-bar"><button id="undo-delete" hidden>撤销删除</button><button id="undo-buy" hidden>加入待购</button></div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=58"></script>
-  <script src="./js/db.js?v=58"></script>
-  <script src="./js/recipes.js?v=58"></script>
-  <script src="./js/nutrition.js?v=58"></script>
-  <script src="./js/spaces.js?v=58"></script>
-  <script src="./js/stockbook.js?v=58"></script>
-  <script src="./js/app.js?v=58"></script>
+  <script src="./js/knowledge.js?v=59"></script>
+  <script src="./js/db.js?v=59"></script>
+  <script src="./js/recipes.js?v=59"></script>
+  <script src="./js/nutrition.js?v=59"></script>
+  <script src="./js/spaces.js?v=59"></script>
+  <script src="./js/stockbook.js?v=59"></script>
+  <script src="./js/app.js?v=59"></script>
 </body>
 </html>

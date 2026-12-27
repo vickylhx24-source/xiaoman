@@ -691,7 +691,7 @@
     sel.onchange=suggestLocation;
     const root=$('item-attributes');
     root.replaceChildren();
-    root.draft=copy?{}:{...item?.attributes};
+    root.draft=copy?{model:item?.attributes?.model||''}:{...item?.attributes};
     delete root.dataset.kind;
     boxSelect($('item-container'),copy?null:item,item?.containerId,(path,box)=>{
       $('item-form').dataset.locationLocked='1';
@@ -1091,6 +1091,7 @@
 
   // ---------- 物品表单 ----------
   function openItemSheet(id,copy=false) {
+    delete $('item-form').dataset.rebuy;
     photoRequest++;
     delete $('item-form').dataset.allOptions;
     state.editingId = id;
@@ -1136,7 +1137,7 @@
       $('item-expiry').value = it.expiryDate;
       $('item-finish').value = it.finishDate || '';
       $('item-shelf').value = it.shelfAfterOpen;
-      $('item-barcode').value = it.barcode;
+      $('item-barcode').value = it.barcode || '';
       $('item-brand').value=it.brand||'';
       $('item-source').value=it.purchaseSource||'';
       $('item-price').value = it.price;
@@ -1153,11 +1154,28 @@
     if(copy){
       state.editingId=null;
       $('item-title').textContent='复制添加 · 新批次';
+      const source=state.items.find(i=>i.id===id);
+      if(source.quantity<=0){
+        f.dataset.rebuy=id;
+        $('item-title').textContent='再次入库 · 新批次';
+        $('item-qty').value=1;
+        $('pack-loose').value=source.packSize?'1':'';
+        $('pack-full').value='';
+      }
       $('item-del').style.display='none';
       for(const key of ['open','expiry','finish','note']) $('item-'+key).value='';
     }
     $('item-next').hidden=!!state.editingId;
     suggestLocation();
+    if(f.dataset.rebuy){
+      const source=state.items.find(i=>i.id===f.dataset.rebuy);
+      for(const key of ['season','color']){
+        const el=f.querySelector('[name="'+key+'"]');
+        if(el)el.value=source[key]||'';
+      }
+      const purchase=f.querySelector('[name="purchaseDate"]');
+      if(purchase)purchase.value=todayStr();
+    }
     previewArt();
     showSheet('sheet-item', true);
     sizeLocation();
@@ -1238,8 +1256,14 @@
       toast('已更新');
     } else {
       const it = makeItem(data);
-      await commitLocation([{store:"items",put:it}],it,"",limits);
-      toast('已添加');
+      const source=state.items.find(i=>i.id===f.dataset.rebuy);
+      if(source&&!(data.quantity>0))return toast('再次入库请填写正数数量');
+      const row=source&&productKey(source)===productKey(it)&&shoppingMatch(source);
+      const changes=[{store:'items',add:it}];
+      if(row)changes.push({store:'shopping',remove:row.id,expect:row});
+      await commitLocation(changes,it,"",limits);
+      if(row)state.shopping=await DB.getAllShopping();
+      toast(row?'已入库并移出待购':'已添加');
     }
     } catch(error){return toast(error.message);}
     if (f.dataset.artChosen) await rememberPicture('item', data.name, data.art);
@@ -1923,17 +1947,29 @@
     else if (spacePath) list=list.filter(i=>rooms.includes(spacePath)
       ? Spaces.roomOf(i.location)===spacePath
       : Spaces.matches(i.location,spacePath));
-    if (spacePath) list=list.filter(i=>i.quantity>0);
     if (unassigned) list=list.filter(i=>!Spaces.describe(i.location).level);
     if (f.cat !== '全部') list = list.filter(i => f.cat.startsWith('@group:') ? KB.groupOf(i.category)===f.cat.slice(7) : i.category===f.cat);
     if (f.member !== '全部') list = list.filter(i => (i.member || '我') === f.member);
     if (f.q) list = list.filter(matchText);
+    const archived=list.filter(i=>Number(i.quantity)===0);
+    const hit=$('archive-hit');
+    hit.hidden=!f.q||!archived.length||f.status==='finished';
+    hit.textContent='查看已用完记录 · '+archived.length+' 批 ›';
+    hit.onclick=()=>$('status-chips').querySelector('[data-status=finished]').click();
+    const history=f.status==='finished';
+    $('batch-tools').hidden=history;
+    $('inside-tier').hidden=true;
+    if(history){
+      filteredIds=[];selectedIds.clear();updateCount();
+      renderArchive(archived);
+      return;
+    }
+    if(f.status!=='low')list=list.filter(i=>i.quantity>0);
     if (f.status === 'expired') list = list.filter(i => statusOf(i).expired);
     else if (f.status === 'expiring') list = list.filter(i => statusOf(i).expiring);
     else if (f.status === 'low') list = list.filter(i => statusOf(i).stockLow);
     else if (f.status==='opened') list=list.filter(i=>i.quantity>0 && i.openDate);
     else if (f.status==='sealed') list=list.filter(i=>i.quantity>0 && !i.openDate);
-    else if (f.status==='finished') list=list.filter(i=>i.quantity<=0);
     const priority=new Map(list.map(i=>{
       const s=statusOf(i);
       return [i,{rank:s.expired?3:s.expiring?2:s.stockLow?1:0,fav:Number(favorite(i)),days:s.expiryDays??Infinity}];
@@ -2108,14 +2144,14 @@
   function renderHome() {
     layoutHome();
     renderPlan();
-    const counts = { total: state.items.length, expired: 0, expiring: 0, low: 0, opened: 0 };
+    const counts = { total: state.items.filter(i=>i.quantity>0).length, expired: 0, expiring: 0, low: 0, opened: 0 };
 
     state.items.forEach(it => {
       const s = statusOf(it);
       if (s.expired) counts.expired++;
       if (s.expiring) counts.expiring++;
       if (s.stockLow) counts.low++;
-      if (s.opened) counts.opened++;
+      if (s.opened&&it.quantity>0) counts.opened++;
 
     });
 
@@ -3692,14 +3728,89 @@
     }
   }
 
-  async function addToShopping(id) {
+  function productKey(i){
+    return JSON.stringify([i.category,i.name,i.brand,i.unit,i.packSize||'',i.packSize?i.packKind:'',
+      i.attributes?.model,i.barcode,i.color,i.season].map(x=>String(x||'').normalize('NFKC').trim().toLowerCase()));
+  }
+  function shoppingMatch(i){
+    const key=productKey(i);
+    return state.shopping.find(s=>s.productKey===key)||state.shopping.find(s=>
+      !s.productKey && s.name===i.name && (!s.cat||s.cat===i.category)&&(!s.unit||s.unit===i.unit));
+  }
+  function renderArchive(items){
+    const box=$('items-list'),groups=new Map(),available=new Map();
+    box.onclick=null;box.replaceChildren();
+    for(const i of state.items)if(i.quantity>0&&!statusOf(i).expired){
+      const key=productKey(i);
+      available.set(key,(available.get(key)||0)+Number(i.quantity));
+    }
+    for(const i of items.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))){
+      const key=productKey(i);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(i);
+    }
+    if(!groups.size){box.innerHTML='<p class="empty">没有符合条件的用完记录</p>';return;}
+    const entries=[...groups],more=document.createElement('button');
+    more.className='block-btn outline';
+    const summary=document.createElement('small');
+    summary.textContent=groups.size+' 种 · '+items.length+' 批已用完，按最近记录排序';
+    box.append(summary);
+    let offset=0;
+    function draw(){
+      more.remove();
+      for(const [key,rows] of entries.slice(offset,offset+24)){
+        const i=rows[0],el=document.createElement('article'),qty=available.get(key);
+        el.className='archive-row xm-panel';
+        const label=[i.name,i.brand,i.attributes?.model,i.color,i.season,i.packSize?'每'+i.packKind+i.packSize+i.unit:''].filter(Boolean).join(' · ');
+        const price=r=>r.price!==''&&r.price!=null?'¥'+r.price+'/'+r.unit:'';
+        const info=[price(i),i.purchaseSource,qty?'仍有 '+Number(qty.toPrecision(12))+i.unit:''].filter(Boolean);
+        el.innerHTML='<header>'+itemThumbnail(i.name,i.category,i.art,true)+'<div><b>'+escapeHtml(label)+'</b><br><small>'+
+          escapeHtml(info.join(' · '))+'</small></div></header><details><summary>历史 '+rows.length+' 批 · '+escapeHtml(i.location||'未定位')+'</summary></details>';
+        if(i.photo&&!i.art){
+          const img=new Image();img.className='thumb';img.alt='';lazyPhoto(img,i.photo);
+          el.querySelector('header').firstElementChild.replaceWith(img);
+        }
+        const history=el.querySelector('details');
+        history.ontoggle=()=>{
+          if(!history.open||history.childElementCount>1)return;
+          for(const r of rows){
+            const p=document.createElement('p');
+            p.textContent=[r.updatedAt&&localDate(new Date(r.updatedAt)),r.location,r.member,price(r),r.purchaseSource,r.note].filter(Boolean).join(' · ');
+            history.append(p);
+          }
+        };
+        const buy=document.createElement('button'),again=document.createElement('button');
+        buy.className=again.className='mini';
+        const pending=shoppingMatch(i);
+        buy.disabled=!!pending;buy.textContent=pending?(pending.done?'已购待入库':'已待购'):'加入待购';
+        buy.onclick=()=>addToShopping(i.id,buy);
+        again.textContent='再次入库';again.onclick=()=>openItemSheet(i.id,true);
+        el.append(buy,again);box.append(el);
+      }
+      offset+=24;
+      if(entries.length>offset){more.textContent='查看更多 · 剩余 '+(entries.length-offset)+' 种';box.append(more);}
+    }
+    more.onclick=draw;draw();
+  }
+  const addingProducts=new Set();
+  async function addToShopping(id,button) {
     const it = state.items.find(x => x.id === id);
     if (!it) return;
-    const exists = state.shopping.find(s => s.name === it.name);
-    if (exists) { exists.qty = (Number(exists.qty) || 1) + 1; await DB.putShopping(exists); }
-    else { await DB.putShopping({ id: 'sh-' + Date.now(), name: it.name, qty: 1, cat: it.category, done: false }); }
-    state.shopping = await DB.getAllShopping();
-    toast('已加入待购清单');
+    const key=productKey(it);
+    if(addingProducts.has(key))return;
+    addingProducts.add(key);
+    try{
+      state.shopping=await DB.getAllShopping();
+      const exists=shoppingMatch(it);
+      if(!exists){
+        await DB.putShopping({id:'sh-'+Date.now()+'-'+Math.random().toString(36).slice(2),name:it.name,
+          unit:it.unit,qty:1,cat:it.category,done:false,productKey:key,fromItem:id,brand:it.brand||''});
+        state.shopping=await DB.getAllShopping();
+      }
+      if(button){button.disabled=true;button.textContent=exists?.done?'已购待入库':'已待购';}
+      toast(exists?'已在购物清单中':'已加入待购清单');
+    }catch{toast('加入待购失败，请重试');}
+    finally{addingProducts.delete(key);}
   }
 
   // ---------- 渲染：统计 ----------
@@ -3910,7 +4021,7 @@
     if (!state.shopping.length) { box.innerHTML = '<p class="empty">待购清单为空</p>'; $('shopping-clear').style.display = 'none'; return; }
     $('shopping-clear').style.display = 'block';
     box.innerHTML = state.shopping.map(s => `<div class="shop-item ${s.done ? 'done' : ''}">
-      <label><input type="checkbox" data-sh="${s.id}" ${s.done ? 'checked' : ''}> <span>${escapeHtml(s.name)} ×${s.qty}</span></label>
+      <label><input type="checkbox" data-sh="${s.id}" ${s.done ? 'checked' : ''}> <span>${escapeHtml([s.name,s.brand].filter(Boolean).join(' · '))} ×${s.qty}${escapeHtml(s.unit||'')}</span></label>
       <input type="number" inputmode="decimal" min="0" step="0.01" placeholder="单价 ¥" aria-label="${escapeHtml(s.name)}单价（元）" data-buy-price="${escapeHtml(s.id)}">
       <button class="link-btn" data-stock="${escapeHtml(s.id)}">入库</button><button class="mini del" data-shdel="${s.id}">✕</button></div>`).join('');
     box.querySelectorAll('[data-buy-price]').forEach(el=>{el.value=prices.get(el.dataset.buyPrice)||'';});
@@ -3932,7 +4043,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=58';
+        script.src='./js/fflate.js?v=59';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -4934,14 +5045,29 @@
   }
   function offerItemUndo(old,updated,eventId,before,meal) {
     const button=$('undo-delete');
+    const buy=$('undo-buy');
+    buy.hidden=true;
     clearTimeout(undoTimer);
     button.hidden=false;
     button.textContent=(eventId?(meal?'已消耗并记餐':updated.quantity?'已消耗':'已用完'):'已修改')+' · 撤销';
+    if(updated.quantity===0&&old.quantity>0){
+      const remaining=state.items.filter(i=>i.id!==old.id&&i.name===old.name&&i.category===old.category&&i.quantity>0&&!statusOf(i).expired);
+      const same=remaining.filter(i=>i.unit===old.unit);
+      const left=same.length===remaining.length?Number(same.reduce((n,i)=>n+Number(i.quantity),0).toPrecision(12))+old.unit:remaining.length+' 批';
+      button.textContent=old.name+'已用完'+(remaining.length?'，另有 '+left:'')+(meal?' · 已记餐':'')+' · 撤销';
+      if(!remaining.length&&KB.typeOf(old)==='消耗品'&&old.category!=='会员与权益'){
+        const pending=shoppingMatch(old);
+        buy.hidden=false;buy.disabled=!!pending;
+        buy.textContent=pending?(pending.done?'已购待入库':'已待购'):'加入待购';
+        buy.onclick=()=>addToShopping(old.id,buy);
+      }
+    }
     button.onclick=async()=>{
       button.hidden=true;
       const current=(await DB.getAllItems()).find(i=>i.id===old.id);
-      if(!current || JSON.stringify(current)!==JSON.stringify(updated)) return toast('该物品已再次变动，无法撤销');
-      const changes=[{store:'items',put:old,expect:updated}];
+      const expected=updated.quantity===0&&updated.containerId?{...updated,containerId:''}:updated;
+      if(!current || JSON.stringify(current)!==JSON.stringify(expected)) return toast('该物品已再次变动，无法撤销');
+      const changes=[{store:'items',put:old,expect:expected}];
       if(meal) changes.push({store:'nutrition',remove:meal.id,expect:meal});
       if (eventId) changes.push({store:'events',remove:eventId});
       if (!eventId && state.settings.personal.lastPlaces?.[placeKey(updated)]===(updated.location||undefined)) {
@@ -4952,6 +5078,11 @@
       if(meal) state.nutrition=await loadNutrition();
       state.items=await DB.getAllItems();state.events=await DB.getAllEvents();
       markCalDirty();showView(document.querySelector('.view.active').id.slice(5));
+      if(updated.quantity===0&&old.quantity>0){
+        const card=[...$('items-list').querySelectorAll('.stock-detail')].find(el=>el.dataset.id===old.id);
+        for(let parent=card?.parentElement;parent&&parent!==$('items-list');parent=parent.parentElement)
+          if(parent.tagName==='DETAILS')parent.open=true;
+      }
       toast('已恢复');
     };
     undoTimer=setTimeout(()=>{button.hidden=true;button.onclick=null;},10000);
@@ -4965,7 +5096,6 @@
     offerItemUndo(it,updated,eventId);
     state.items = await DB.getAllItems(); state.events = await DB.getAllEvents();
     markCalDirty(); renderItems();
-    toast(statusOf(updated).stockLow ? '已用完，可加入待购' : '已记为用完');
   }
 
   function renderBackupHint() {
@@ -5332,6 +5462,7 @@
   }
 
   function offerAuditUndo(entries,record){
+    $('undo-buy').hidden=true;
     const button=$('undo-delete');
     clearTimeout(undoTimer);
     button.hidden=false;
@@ -5386,12 +5517,18 @@
       const input=prices.get(row.id);
       if(input&&!input.reportValidity())return;
       const price=input?.value?input.valueAsNumber:'';
-      const prev=lastItem(row.name);
+      const source=state.items.find(i=>i.id===row.fromItem&&productKey(i)===row.productKey);
+      const prev=source||(row.productKey?state.items.find(i=>productKey(i)===row.productKey):lastItem(row.name));
       const category=(row.cat&&KB.resolveCategory(row.cat,row.name))||prev?.category||KB.classifyByName(row.name);
       const same=prev?.category===category?prev:null;
-      const location=state.settings.personal.lastPlaces?.[placeKey({name:row.name,category})] || same?.location || KB.categoryById(category).loc;
-      const item=makeItem({name:row.name,quantity:Number(row.qty)||1,category,location,purchaseSource,price,purchaseDate:todayStr(),
+      const location=source?.location||state.settings.personal.lastPlaces?.[placeKey({name:row.name,category})] || same?.location || KB.categoryById(category).loc;
+      const item=makeItem({name:row.name,quantity:Number(row.qty)||1,category,location,purchaseSource:purchaseSource||source?.purchaseSource||'',price,purchaseDate:todayStr(),
         unit:row.unit||same?.unit||'个',art:remembered('item',row.name)||same?.art||''});
+      if(source){
+        for(const field of ['brand','barcode','photo','art','packSize','packKind','member','color','season','itemType','lowThreshold','restock','shelfAfterOpen'])
+          if(source[field]!=null)item[field]=source[field];
+        if(source.attributes?.model)item.attributes={model:source.attributes.model};
+      }
       changes.push({store:'items',add:item},{store:'shopping',remove:row.id,expect:row});
     }
     stocking=true;
@@ -5473,6 +5610,7 @@
     if (waste) changes.push({store:'events',put:waste});
     await DB.commit(changes,waste?'丢弃':'删除');
     const button = $('undo-delete');
+    $('undo-buy').hidden=true;
     button.dataset.trash=entry?.id||'';
     clearTimeout(undoTimer);
     button.hidden = false;

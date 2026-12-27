@@ -790,8 +790,9 @@ async function test(){
  await mobile.click('#item-cancel');
  await mobile.click('.nav-btn[data-view=me]');
  await mobile.click('#custom-home summary');
- await mobile.locator('#home-order input').first().uncheck();
- await mobile.locator('#home-order div').nth(2).locator('button').first().click();
+ assert.equal(await mobile.locator('#home-order input').count(),7);
+ await mobile.locator('#home-order label:has-text("库存提醒") input').uncheck();
+ await mobile.getByRole('button',{name:'上移今天吃什么'}).click();
  await mobile.waitForTimeout(300);
  await mobile.reload();
  await mobile.waitForSelector('#home-plan button');

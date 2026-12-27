@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=50">
+  <link rel="stylesheet" href="./styles.css?v=51">
 </head>
 <body>
   <header class="appbar">
@@ -24,13 +24,13 @@
   <main>
     <!-- 首页 -->
     <section id="view-home" class="view active">
-      <div class="hero">
+      <div class="hero" id="home-hero">
         <div id="hero-date"></div>
         <h1 id="hero-greeting">今天好</h1>
         <div id="hero-summary"></div>
         <img src="./assets/app/basket.webp" alt="">
       </div>
-      <div class="actions">
+      <div class="actions" id="home-quick">
         <button id="quick-add"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7L12 3L21 7V17L12 21L3 17Z M3 7L12 11L21 7 M12 11V21"/></svg>添加物品</button><button id="quick-eat"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3V9Q4 12 8 12Q12 12 12 9V3 M8 3V21 M19 21V3Q15 5 15 14H19"/></svg>记录饮食</button><button id="quick-save"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3H19V21L12 16L5 21Z M9 9H15 M12 6V12"/></svg>收藏菜谱</button>
       </div>
       <div id="home-alerts"></div>
@@ -100,9 +100,14 @@
         <input id="search-q" type="search" placeholder="搜索名称、品牌或位置">
       </div>
       <div id="status-chips" class="chips-row"></div>
-      <button id="audit-start" class="link-btn">空间盘点</button>
+      <div class="inventory-toolbar">
+        <button id="audit-start" class="link-btn">空间盘点</button>
+        <div id="stock-style" role="group" aria-label="库存显示方式">
+          <button data-style="compact">紧凑</button><button data-style="art">插画</button>
+        </div>
+      </div>
       <details id="batch-tools" class="xm-panel"><summary>批量管理</summary>
-        <button id="batch-all" class="link-btn">全选当前列表</button>
+        <button id="batch-all" class="link-btn">全选当前列表</button><small id="batch-count" role="status"></small>
         <input id="batch-location" list="loc-list" placeholder="新位置（选填）">
         <select id="batch-category"></select>
         <input id="batch-brand" placeholder="品牌（留空保留）" list="stock-brands" maxlength="60">
@@ -229,7 +234,12 @@
 
     <!-- 我的 -->
     <section id="view-me" class="view">
-      <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
+      <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
+      <details class="xm-panel" id="release-notes"><summary>小满 v51 · 更新记录</summary>
+        <p>v51 · 首页七个模块可调整。库存可切换紧凑与插画视图，大列表分批显示。新照片自动压缩，可检查重复照片。</p>
+        <p>v50 · Excel 库存清单、空间统计和会员与权益。</p>
+        <p>v49 · 物品回收站、品牌搜索和备份检查。</p>
+      </details>
       <details class="xm-panel" id="stock-history"><summary>库存变动记录</summary><input id="history-query" type="search" placeholder="搜索物品或位置"><div id="history-list"></div></details>
       <div class="card-block">
         <h2>设置</h2>
@@ -402,7 +412,7 @@
     </form>
   </div>
   <div id="sheet-item" class="sheet">
-    <div class="sheet-head"><h2 id="item-title">添加物品</h2><button id="item-cancel" class="x">✕</button></div>
+    <div class="sheet-head"><h2 id="item-title">添加物品</h2><button id="item-cancel" class="x" aria-label="关闭物品表单">✕</button></div>
     <form id="item-form" class="sheet-body">
       <label>名称 · 必填<input id="item-name" required placeholder="如：纯牛奶"></label>
       <div id="stock-helper" aria-live="polite" hidden></div>
@@ -433,6 +443,7 @@
       <div id="my-places"></div><button type="button" class="link-btn" id="remember-place">＋ 保存为常用位置</button>
       <datalist id="loc-list"></datalist>
       <div class="two"><label>数量<input id="item-qty" type="number" min="0" step="any" value="1"></label><label>单位<select id="item-unit"></select></label></div>
+      <button type="button" id="show-item-options" class="link-btn" hidden>显示全部选填项</button>
       <details class="xm-panel" id="pack-panel"><summary>整箱与单件 · 可选</summary>
         <p class="tip">上方选择单件单位。按包装换算后，库存、单价和补货线都按单件记录。</p>
         <div class="two"><label>外包装<select id="pack-kind"><option>箱</option><option>排</option><option>提</option><option>盒</option><option>袋</option><option>包</option></select></label><label>每包装几件<input id="pack-size" type="number" min="2" step="1"></label></div>
@@ -599,12 +610,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=50"></script>
-  <script src="./js/db.js?v=50"></script>
-  <script src="./js/recipes.js?v=50"></script>
-  <script src="./js/nutrition.js?v=50"></script>
-  <script src="./js/spaces.js?v=50"></script>
-  <script src="./js/stockbook.js?v=50"></script>
-  <script src="./js/app.js?v=50"></script>
+  <script src="./js/knowledge.js?v=51"></script>
+  <script src="./js/db.js?v=51"></script>
+  <script src="./js/recipes.js?v=51"></script>
+  <script src="./js/nutrition.js?v=51"></script>
+  <script src="./js/spaces.js?v=51"></script>
+  <script src="./js/stockbook.js?v=51"></script>
+  <script src="./js/app.js?v=51"></script>
 </body>
 </html>

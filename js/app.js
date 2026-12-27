@@ -208,6 +208,11 @@
     });
     let gesture;
     bindStockShortcuts();
+    bindDisplay();
+    $('show-item-options').onclick=()=>{
+      $('item-form').dataset.allOptions='1';
+      itemFields($('item-cat').value,$('item-name').value);
+    };
     bindInventoryBook();
     $('space-insight').ontoggle=renderSpaceInsight;
     $('items-list').addEventListener('touchstart',e=>{
@@ -544,7 +549,68 @@
     if (name === 'nutrition') { renderNutrition(); }
   }
 
-  function showSheet(id, show) { $(id).classList.toggle('show', show); }
+  const sheetStack=[];
+  function showSheet(id,show){
+    const sheet=$(id);
+    const previous=sheetStack.findIndex(entry=>entry.sheet===sheet);
+    const entry=previous>=0?sheetStack.splice(previous,1)[0]:{sheet,trigger:document.activeElement};
+    if(show)sheetStack.push(entry);
+    sheet.classList.toggle('show',show);
+    if(!show){
+      if(id==='sheet-item')photoRequest++;
+      if(document.activeElement&&sheet.contains(document.activeElement))document.activeElement.blur();
+      if(entry.trigger?.isConnected&&entry.trigger.matches('button'))entry.trigger.focus({preventScroll:true});
+    }
+  }
+  let filteredIds=[],selectedIds=new Set(),pageFilter='';
+  const visibleCount=new Map();
+  function updateCount(){
+    $('batch-count').textContent='已选 '+selectedIds.size+' / '+filteredIds.length+' 批';
+    $('batch-all').textContent=filteredIds.length&&selectedIds.size===filteredIds.length?'取消全选':'全选当前列表';
+  }
+  function showStockStyle(){
+    const value=state.settings.personal.stockStyle==='compact'?'compact':'art';
+    $('items-list').dataset.style=value;
+    for(const b of $('stock-style').children)b.setAttribute('aria-pressed',String(b.dataset.style===value));
+  }
+  function bindDisplay(){
+    $('stock-style').onclick=async e=>{
+      if(!e.target.dataset.style)return;
+      state.settings.personal.stockStyle=e.target.dataset.style;
+      showStockStyle();
+      try{await persistPersonal();}catch{toast('显示偏好保存失败');}
+    };
+    $('items-list').addEventListener('change',e=>{
+      const c=e.target;
+      if(!c.matches('.batch-check'))return;
+      if(c.checked)selectedIds.add(c.value);else selectedIds.delete(c.value);
+      updateCount();
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+      const top=sheetStack.at(-1)?.sheet;
+      if(top&&top.id!=='img-viewer')top.querySelector('.sheet-head .x')?.click();
+    },true);
+    const vp=window.visualViewport;
+    if(!vp)return;
+    let frame;
+    function resize(){
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        if(vp.scale!==1)return;
+        const root=document.documentElement;
+        root.style.setProperty('--visible-height',vp.height+'px');
+        root.style.setProperty('--visible-top',vp.offsetTop+'px');
+        const active=document.activeElement;
+        if(active.closest('.sheet.show')&&active.matches('input,textarea,select')){
+          const rect=active.getBoundingClientRect();
+          if(rect.bottom>vp.offsetTop+vp.height-84||rect.top<vp.offsetTop+60)
+            active.scrollIntoView({block:'center',behavior:'instant'});
+        }
+      });
+    }
+    vp.addEventListener('resize',resize);vp.addEventListener('scroll',resize);resize();
+  }
 
   // ---------- 下拉框构建 ----------
   function categoryOptions(filter=false) {
@@ -695,9 +761,16 @@
       same.map(it=>it.quantity+it.unit+'（'+(it.location||'未定位')+(statusOf(it).expired?'，已过期':'')+'）').join('、'):'';
     if(same.length===1) stock.textContent='已有 '+same[0].quantity+same[0].unit+'（'+(same[0].location||'未定位')+(statusOf(same[0]).expired?'，已过期':'')+'）';
     const showDates = !durable || type==='重要资料' || !!($('item-expiry').value || $('item-finish').value);
-    $('item-finish').closest('label').hidden=durable&&!$('item-finish').value;
-    $('item-dates').hidden = !showDates;
-    $('item-opening').hidden = durable && !$('item-open').value && !$('item-shelf').value;
+    const all=$('item-form').dataset.allOptions;
+    const pack=$('pack-panel'),care=$('care-settings');
+    pack.hidden=!!(!all&&durable&&!pack.open&&!['pack-size','pack-full','pack-loose'].some(id=>$(id).value));
+    care.hidden=!!(!all&&['重要资料','收藏品','阅读娱乐'].includes(type)&&!care.open&&!$('stock-limit').value&&!careTypes.some((_,i)=>$('cycle-'+i).value));
+    $('item-restock').closest('label').hidden=!!(!all&&durable&&$('item-restock').value==='auto');
+    $('item-opening').hidden=!all&&durable&&!$('item-open').value&&!$('item-shelf').value;
+    $('item-dates').hidden=!all&&!showDates;
+    $('item-finish').closest('label').hidden=!!(!all&&durable&&!$('item-finish').value);
+    $('item-dates').parentElement.querySelector('p.tip').hidden=$('item-finish').closest('label').hidden;
+    $('show-item-options').hidden=!!all||!durable;
     const panel = $('type-details');
     const kind=category+type+(tool?'-工具':'');
     if (panel.dataset.category===kind) return;
@@ -940,33 +1013,22 @@
   }
 
   // ---------- 智能录入：拍照 ----------
-  function onPhotoPicked(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const max = 800;
-        let { width, height } = img;
-        if (width > max || height > max) {
-          if (width >= height) { height = Math.round(height * max / width); width = max; }
-          else { width = Math.round(width * max / height); height = max; }
-        }
-        const c = document.createElement('canvas');
-        c.width = width; c.height = height;
-        c.getContext('2d').drawImage(img, 0, 0, width, height);
-        const data = c.toDataURL('image/jpeg', 0.7);
-        // 如果在物品表单里，则存到表单暂存；否则作为新物品照片
-        if (!$('sheet-item').classList.contains('show')) openItemSheet(null);
-        $('item-form').dataset.photo = data;
-        $('item-form').dataset.art = '';
-        previewArt();
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+  let photoRequest=0;
+  async function onPhotoPicked(e) {
+    const file=e.target.files[0];
+    if(!file)return;
+    e.target.value='';
+    const request=++photoRequest;
+    try{
+      const data=await compressImageFile(file,720,.72,100*1024);
+      if(request!==photoRequest)return;
+      if(!$('sheet-item').classList.contains('show'))openItemSheet(null);
+      const duplicate=state.items.find(i=>i.photo===data&&i.id!==state.editingId);
+      if(duplicate)toast('相同照片已用于 '+duplicate.name+'，请核对是否重复');
+      $('item-form').dataset.photo=data;
+      $('item-form').dataset.art='';
+      previewArt();
+    }catch{toast('照片读取失败，请选择其他图片');}
   }
 
   // ---------- 智能录入：小票批量 ----------
@@ -1022,6 +1084,8 @@
 
   // ---------- 物品表单 ----------
   function openItemSheet(id,copy=false) {
+    photoRequest++;
+    delete $('item-form').dataset.allOptions;
     state.editingId = id;
     buildLocationSelect();
     const f = $('item-form');
@@ -1650,7 +1714,15 @@
     else if (f.status==='opened') list=list.filter(i=>i.quantity>0 && i.openDate);
     else if (f.status==='sealed') list=list.filter(i=>i.quantity>0 && !i.openDate);
     else if (f.status==='finished') list=list.filter(i=>i.quantity<=0);
-    list.sort((a,b)=>rank(b)-rank(a) || Number(favorite(b))-Number(favorite(a)) || (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
+    const priority=new Map(list.map(i=>{
+      const s=statusOf(i);
+      return [i,{rank:s.expired?3:s.expiring?2:s.stockLow?1:0,fav:Number(favorite(i)),days:s.expiryDays??Infinity}];
+    }));
+    list.sort((a,b)=>{
+      const x=priority.get(a),y=priority.get(b);
+      return y.rank-x.rank||y.fav-x.fav||x.days-y.days;
+    });
+    filteredIds=list.map(i=>i.id);selectedIds.clear();updateCount();showStockStyle();
     const tier=$('inside-tier');
     tier.replaceChildren();
     tier.hidden=!list.length||!Spaces.describe(spacePath).level;
@@ -1667,12 +1739,29 @@
     const box = $('items-list');
     const preferred=state.settings.personal.primaryAct;
     box.dataset.primary=['move','locate','buy'].includes(preferred)?preferred:'use';
-    if (!list.length) { box.innerHTML = state.items.length ? '<p class="empty">没有符合条件的物品</p>' : '<p class="empty">点击 + 添加物品</p>'; return; }
+    if (!list.length) { box.onclick=null;visibleCount.clear();box.innerHTML = state.items.length ? '<p class="empty">没有符合条件的物品</p>' : '<p class="empty">点击 + 添加物品</p>'; return; }
     const groups = new Map();
     for (const item of list) {
-      const key = rank(item) || item.category;
+      const key = priority.get(item).rank || item.category;
       if (!groups.has(key)) groups.set(key,[]);
       groups.get(key).push(item);
+    }
+    // Keep all batch IDs selectable even before the next page is drawn.
+    const signature=JSON.stringify([f,spacePath,unassigned,pick.value]);
+    if(pageFilter!==signature){visibleCount.clear();pageFilter=signature;}
+    const pages=[];
+    function paged(rows,render,group){
+      function draw(from){
+        const end=Math.min(from?from+24:visibleCount.get(group)||24,rows.length);
+        visibleCount.set(group,end);
+        let html=rows.slice(from,end).map(render).join('');
+        if(end<rows.length){
+          const id=pages.push(()=>draw(end))-1;
+          html+='<button class="link-btn more-stock" data-page="'+id+'">再显示 '+Math.min(24,rows.length-end)+' 批 · 剩余 '+(rows.length-end)+'</button>';
+        }
+        return html;
+      }
+      return draw(0);
     }
     const renderStockGroup=([key,items])=>{
       const label = typeof key === 'number' ? ['','需要补货','临近到期','已过期'][key] : key;
@@ -1683,11 +1772,14 @@
       }
       const renderCard=it=>cardHtml(it,typeof key!=="number");
       for(const rows of batches.values()) rows.sort(useOrder);
-      const cardsFor = batches => [...batches].map(([name,rows]) => rows.length === 1 ? renderCard(rows[0]) :
-        '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(renderCard).join('')+'</details>').join('');
+      const ordered=[...batches.values()].flat();
+      const firstOfBatch=new Set([...batches.values()].filter(rows=>rows.length>1).map(rows=>rows[0]));
       const cards=key===2 && items.length>5 ? byCategory(items).map(([category,rows])=>
         '<details class="xm-panel"><summary>'+escapeHtml(category)+' · '+rows.length+' 批 · '+expiryHint(rows[0])+'</summary>'+
-        rows.map(renderCard).join('')+'</details>').join('') : cardsFor(batches);
+        paged(rows,renderCard,'expiry:'+category)+'</details>').join('') : ordered.length>24 ?
+        paged(ordered,it=>(firstOfBatch.has(it)?'<strong>'+escapeHtml(it.name)+' · '+batches.get(it.name).length+' 个批次</strong>':'')+renderCard(it),key):
+        [...batches].map(([name,rows])=>rows.length===1?renderCard(rows[0]):
+          '<details class="xm-panel" open><summary>'+escapeHtml(name)+' · '+rows.length+' 个批次</summary>'+rows.map(renderCard).join('')+'</details>').join('');
       return '<details class="stock-group" open><summary class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+' 批</small></summary><div class="list">'+cards+'</div></details>';
     };
     const sections=[...groups];
@@ -1700,7 +1792,17 @@
       const open=group!=='其他'||expanded.has(group)||f.cat!=='全部'||f.q||spacePath;
       return '<details class="xm-panel" data-family="'+group+'" '+(open?'open':'')+'><summary>'+group+' · '+rows.reduce((sum,[,items])=>sum+items.length,0)+' 批</summary>'+rows.map(renderStockGroup).join('')+'</details>';
     }).join('');
-    box.querySelectorAll('[data-act]').forEach(btn => btn.addEventListener('click', (e) => {
+    box.onclick=e=>{
+      const next=e.target.closest('[data-page]');
+      if(next){
+        const fragment=document.createElement('template');
+        fragment.innerHTML=pages[Number(next.dataset.page)]();
+        for(const c of fragment.content.querySelectorAll('.batch-check'))c.checked=selectedIds.has(c.value);
+        next.replaceWith(fragment.content);
+        return;
+      }
+      const btn=e.target.closest('[data-act]');
+      if(!btn)return;
       e.stopPropagation();
       const id = btn.dataset.id, act = btn.dataset.act;
       if (act === 'more') toggleActions(btn.closest('.card'),btn.getAttribute('aria-expanded')!=='true');
@@ -1714,7 +1816,7 @@
       if (act === 'distribution') showDistribution(state.items.find(it=>it.id===id));
       if (act === 'used') finishItem(id);
       if (act === 'buy') addToShopping(id);
-    }));
+    };
   }
   function rank(it) { const s = statusOf(it); return { expired: 3, expiring: 2, low: 1, ok: 0 }[s.primary]; }
   function cardHtml(it,hideCategory) {
@@ -2637,22 +2739,26 @@
     return { ing, steps };
   }
 
-  function compressImageFile(file, max = 1000, q = 0.6) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > max || h > max) { if (w >= h) { h = Math.round(h * max / w); w = max; } else { w = Math.round(w * max / h); h = max; } }
-          const c = document.createElement('canvas'); c.width = w; c.height = h;
-          c.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(c.toDataURL('image/jpeg', q));
-        };
-        img.onerror = reject; img.src = reader.result;
-      };
-      reader.onerror = reject; reader.readAsDataURL(file);
-    });
+  async function compressImageFile(file,max=1000,q=.65,limit=180*1024){
+    const url=URL.createObjectURL(file),img=new Image(),canvas=document.createElement('canvas');
+    try{
+      img.src=url;
+      await img.decode();
+      const ctx=canvas.getContext('2d');
+      let scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+      for(;;){
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        const result=canvas.toDataURL('image/jpeg',q);
+        if(result.length<=limit*4/3||Math.max(canvas.width,canvas.height)<=240)return result;
+        scale*=.8;
+      }
+    }finally{
+      URL.revokeObjectURL(url);
+      canvas.width=canvas.height=0;
+    }
   }
 
   // 示例菜谱（首次打开即有内容，演示图片/文字收藏）
@@ -3549,7 +3655,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=50';
+        script.src='./js/fflate.js?v=51';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -3690,7 +3796,7 @@
       p.textContent=text;
       report.append(p);
     };
-    const issues=new Map(),seen=new Map(),similar=new Map();
+    const issues=new Map(),seen=new Map(),similar=new Map(),photos=new Map();
     const flag=(label,item)=>{
       if(!issues.has(label))issues.set(label,new Set());
       issues.get(label).add(item);
@@ -3699,6 +3805,11 @@
       for(const it of state.items){
         if(it.quantity==null || it.quantity==='' || !Number.isFinite(Number(it.quantity)) || it.quantity<0)flag('数量异常',it);
         if(!(it.quantity>0))continue;
+        if(it.photo){
+          const same=photos.get(it.photo);
+          if(same){flag('照片相同',same);flag('照片相同',it);}
+          else photos.set(it.photo,it);
+        }
         if(!String(it.location||'').trim())flag('未填位置',it);
         if(!it.category||it.category==='待分类')flag('待分类',it);
         if(!it.photo&&!artById.has(it.art)&&!KB.itemIllustration(it.name))flag('待补插画',it);
@@ -4524,10 +4635,10 @@
     button.hidden = !!last && daysLeft(last) > -30 || !(state.items.length || state.nutrition.length || state.recipes.some(r=>!r.builtin));
     button.textContent = last ? '上次备份 '+last+' · 导出最新备份' : '将记录和照片备份到本机 ›';
   }
-  const homeModules={'home-alerts':'库存提醒','home-shopping':'待购清单','home-plan':'今天吃什么','home-diet':'营养概览','home-cal':'日历同步'};
+  const homeModules={'home-hero':'问候与库存概览','home-quick':'快捷入口','home-alerts':'库存提醒','home-shopping':'待购清单','home-plan':'今天吃什么','home-diet':'营养概览','home-cal':'日历同步'};
   function layoutHome(){
     const config=state.settings.personal.home||{};
-    const order=[...new Set([...(Array.isArray(config.order)?config.order:[]),...Object.keys(homeModules)])].filter(id=>Object.hasOwn(homeModules,id));
+    const order=[...new Set([...['home-hero','home-quick'].filter(id=>!Array.isArray(config.order)||!config.order.includes(id)),...(Array.isArray(config.order)?config.order:[]),...Object.keys(homeModules)])].filter(id=>Object.hasOwn(homeModules,id));
     const hidden=new Set(Array.isArray(config.hidden)?config.hidden:[]);
     const panel=$('home-order');
     panel.replaceChildren();
@@ -4547,6 +4658,7 @@
       for(const delta of [-1,1]){
         const btn=document.createElement('button');
         btn.textContent=delta===1?'下移':'上移';
+        btn.setAttribute('aria-label',btn.textContent+homeModules[id]);
         btn.className='mini';
         btn.disabled=!order[i+delta];
         btn.onclick=()=>{order.splice(i,1);order.splice(i+delta,0,id);save();};
@@ -4691,9 +4803,9 @@
       toast('已添加');
     };
     $('batch-all').onclick = () => {
-      const choices = [...document.querySelectorAll('.batch-check')];
-      const select = choices.some(c=>!c.checked);
-      choices.forEach(c=>c.checked=select);
+      selectedIds=selectedIds.size===filteredIds.length?new Set():new Set(filteredIds);
+      for(const c of $('items-list').querySelectorAll('.batch-check'))c.checked=selectedIds.has(c.value);
+      updateCount();
     };
     $('audit-start').onclick=async()=>{
       const button=$('audit-start');
@@ -4888,7 +5000,7 @@
   }
 
   async function changeBatch(remove) {
-    const ids = [...document.querySelectorAll('.batch-check:checked')].map(c=>c.value);
+    const ids = [...selectedIds];
     if (!ids.length) return toast('请先选择批次');
     if (remove) {
       if(blockedRemoval(ids))return;

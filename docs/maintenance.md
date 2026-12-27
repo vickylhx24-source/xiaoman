@@ -67,12 +67,20 @@ if (!(Test-Path scripts/excel/node_modules)) {
 - 「其他 → 会员与权益」复用重要资料属性及合同插画，记录平台、生效日期、续费方式和到期日。会员不填密码、卡密或支付凭据。线上位置用自定义路径，实体卡选完整柜层。
 - 物品页空间统计按全屋在库数据计算，分单位统计数量。未登记位置不代表实际有空位。收纳容器入口和分层图可点选物品，最近移动展示最近 20 条，完整历史见物品详情。
 
+## 2026-12-27 · 第九期 E · 显示与性能
+
+- 缓存 v51。「我的 → 首页自定义」管理七个模块，旧偏好保留，问候卡和快捷入口默认排在前面。版本记录在「我的」。库存视图偏好存储在 personal.stockStyle，默认插画，紧凑模式保留完整位置、状态和操作。
+- 同一库存分组每次渲染 24 条，临期较多时按一级分类单独分页。筛选条件不变时保留加载数量。filteredIds 和 selectedIds 覆盖所有筛选结果，批量操作不能仅从已显示的 DOM 取编号。切换筛选后清空勾选。
+- 添加物品按类型隐藏部分空白选填项，仍可展开。弹层使用 visualViewport 适配软键盘，关闭后恢复按钮焦点，Escape 关闭最上层。移动端自动测试不能替代 iOS 真机键盘测试。
+- 新物品照片长边最多 720 像素，压缩目标 100 KiB。菜谱和饮食照片长边最多 1000 像素，目标 180 KiB。过大时逐次缩小至满足目标或长边不超过 240 像素。相同照片检查比较在库物品的照片数据，不做相似图识别，不删除、不改写历史图片。
+
 ## 回归与发布
 
 ```powershell
 node scripts/test-gallery.cjs
 node scripts/test-household.cjs
 node scripts/test-stockbook.cjs
+node scripts/test-display.cjs
 node scripts/test-nutrition.cjs
 node scripts/test-share.cjs
 node scripts/test-mobile.cjs

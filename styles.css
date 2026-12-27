@@ -778,3 +778,22 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #inside-tier:not([hidden]){display:flex;gap:6px;overflow-x:auto;margin:6px 0 10px;padding:6px 6px 9px;background:var(--soft);border-bottom:3px solid #c4a57a;border-radius:10px}
 #inside-tier button{flex:0 0 90px;display:flex;align-items:center;flex-direction:column;gap:4px;padding:5px 3px;border:0;background:var(--bg);border-radius:9px;color:var(--primary);font-size:12px;overflow-wrap:anywhere}
 #inside-tier .thumb{width:42px;height:42px}
+.inventory-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:8px 0}
+#stock-style{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+#stock-style button{border:0;border-radius:11px;background:none;min-height:36px;color:var(--muted);padding:0 13px;font-size:14px}
+#stock-style [aria-pressed=true]{background:var(--primary);color:#fff}
+#items-list .meta{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+#items-list[data-style=compact] .list{gap:5px}
+#items-list[data-style=compact] .card{padding:7px 8px;gap:7px;box-shadow:none;border-radius:10px}
+#items-list[data-style=compact] .stock-detail{align-self:center;min-width:36px}
+#items-list[data-style=compact] .stock-detail .thumb{width:36px;height:36px}
+#items-list[data-style=compact] .meta{margin-top:1px}
+#items-list[data-style=compact] .badges{margin-top:2px}
+#items-list[data-style=compact] .card:not(.expanded) .card-acts{gap:2px}
+#items-list .more-stock{min-height:44px;background:var(--soft);border-radius:12px}
+.sheet.show{top:var(--visible-top,0px);height:var(--visible-height,100dvh);bottom:auto}
+.sheet-head{flex-shrink:0}
+.sheet-head .x{min-width:40px;min-height:40px}
+.sheet-body{min-height:0;scroll-padding-block:12px 88px}
+.sheet-body :is(input,textarea,select){scroll-margin-block:8px}
+#release-notes p{color:var(--muted);font-size:14px;line-height:1.6}

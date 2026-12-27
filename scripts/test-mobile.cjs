@@ -50,10 +50,15 @@ async function test(){
  await buyPage.click('[data-view=home]');
  await buyPage.click('#home-shop-go');
  await buyPage.fill('#purchase-source','超市');
+ await buyPage.fill('[data-buy-price="buy0"]','3.25');
  await buyPage.click('#stock-done');
  await buyPage.waitForFunction(async()=> (await DB.getAllShopping()).length===1);
  const received=await buyPage.evaluate(async()=> (await DB.getAllItems()).filter(i=>i.purchaseSource==='超市'));
  assert.equal(received.length,2);
+ assert.equal(received.find(i=>i.name==='鲜奶').price,3.25);
+ await buyPage.waitForFunction(()=>document.querySelector('#month-total').textContent.includes('6.50'));
+ assert.match(await buyPage.textContent('#price-lines'),/超市/);
+ assert.equal(await buyPage.evaluate(()=>document.querySelector('#asset-report').scrollWidth<=document.querySelector('#asset-report').clientWidth+1),true);
  assert.equal(received.find(i=>i.name==='鲜奶').location,'冰箱-冷藏室-第3层');
  assert.equal(received.find(i=>i.name==='鲜奶').unit,'盒');
  await buyPage.reload();

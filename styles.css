@@ -58,6 +58,18 @@ body {
 
 /* KPI grid */
 .grid2 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+#view-stats .grid2{grid-template-columns:repeat(3,minmax(0,1fr))}
+#view-stats .kpi{padding:12px 4px;overflow-wrap:anywhere}
+#view-stats .kpi b{font-size:clamp(14px,4.2vw,20px);font-variant-numeric:tabular-nums}
+#asset-report .report-line{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#asset-report .report-line strong{color:var(--primary)}
+#asset-report .tip{overflow-wrap:anywhere;margin:5px 0 10px}
+#asset-report summary{overflow-wrap:anywhere}
+#asset-report select,#asset-report input{font:inherit;font-size:16px;padding:7px;background:var(--bg);color:inherit;max-width:100%;border-radius:10px;border:1px solid var(--line)}
+#price-search{width:100%;margin-bottom:8px}
+#shopping-list .shop-item{gap:6px;flex-wrap:wrap}
+#shopping-list .shop-item label{flex:1;min-width:70px;overflow-wrap:anywhere}
+#shopping-list [data-buy-price]{width:82px;padding:8px 5px;font-size:16px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px}
 .kpi {
   background: var(--card); border-radius: 14px; padding: 14px 8px; text-align: center;
   box-shadow: var(--shadow);

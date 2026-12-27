@@ -122,6 +122,15 @@ window.DB = (function () {
           from:before?.location||'',to:after?.location||'',oldQty:before?.quantity??0,qty:after?.quantity??0,
           oldUnit:before?.unit||it.unit,unit:it.unit};
         if(c.routeTo) Object.assign(ev,{routeFrom:c.routeFrom,routeTo:c.routeTo,routeQty:c.routeQty});
+        // One cost history per original batch. Quantity corrections on the shelf
+        // are independent of what was originally bought.
+        if(after && !after.demo && (
+          (!before && !after.rootId && ['入库','采购入库'].includes(kind)) ||
+          (before && ['purchaseDate','purchaseSource','price','purchaseQty','unit','name','category']
+            .some(key=>(before[key]??'')!==(after[key]??''))))) {
+          ev.purchase={date:after.purchaseDate||'',source:after.purchaseSource||'',
+            price:after.price??'',quantity:after.purchaseQty??'',unit:after.unit||''};
+        }
         tx.objectStore(S.events).add(ev); events.push(ev);
       }
       function apply(batch){

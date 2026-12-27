@@ -58,6 +58,35 @@ async function run() {
   assert(!a.state.items.find(i=>i.id===book.id).containerId);
   await w.DB.commit([{store:'items',clear:true},{store:'events',clear:true}],false);
   a.state.items=[];a.state.events=[];
+  // Original purchase cost must not change with the remaining count or location.
+  const bought={id:'tea-a',name:'红茶',category:'饮料',price:2.35,quantity:10,unit:'盒',
+    purchaseDate:'2026-01-12',purchaseSource:'超市',location:'客厅'};
+  const second={...bought,id:'tea-b',price:1.25,quantity:2,purchaseSource:'网店',purchaseDate:'2026-02-12'};
+  await w.DB.commit([{store:'items',add:bought},{store:'items',add:second}]);
+  await w.DB.commit([{store:'items',put:{...bought,quantity:4}},
+    {store:'items',add:{...bought,id:'part',rootId:'tea-a',quantity:6,location:'厨房'}}],'拆分移位');
+  await w.DB.commit([{store:'items',put:{...bought,quantity:0}}],'快捷消耗');
+  await w.DB.commit([{store:'items',remove:'tea-b'},{store:'events',add:{id:'loss',date:'2026-02-13',type:'waste',category:'饮料',itemName:'红茶',value:2.5}}],'丢弃');
+  a.state.items=await w.DB.getAllItems();a.state.events=await w.DB.getAllEvents();
+  a.state.items.push({id:'unused',name:'相机',category:'摄影器材',attributes:{assetStatus:'闲置'},price:100,unit:'台',quantity:1});
+  a.showView('stats');
+  assert.equal(el('stat-total').textContent,'2');
+  assert.equal(el('stat-value').textContent,'¥114.10');
+  assert.match(el('idle-title').textContent,/100\.00/);
+  assert.match(el('missing-title').textContent,/1 笔/);
+  el('report-month').value='2026-01';el('report-month').onchange();
+  assert.equal(el('month-total').textContent,'已记录采购 ¥23.50');
+  el('report-month').value='2026-02';el('report-month').onchange();
+  assert.equal(el('month-total').textContent,'已记录采购 ¥2.50');
+  assert.equal(el('month-loss').textContent,'丢弃损耗 ¥2.50');
+  assert.match(el('price-lines').textContent,/最低 ¥1.25\/盒.*网店.*超市/);
+  a.state.events.push({id:'loss-unknown',type:'waste',itemName:'未标价',date:'2026-02-14',value:0,priceMissing:true,expiredAtDiscard:true});
+  a.showView('stats');
+  assert.match(el('month-note').textContent,/已标记过期 1 笔.*1 笔待补损耗金额/);
+  assert.match(el('waste-list').textContent,/未标价 · 待补金额/);
+  assert.equal(el('month-loss').textContent,'丢弃损耗 ¥2.50');
+  await w.DB.commit([{store:'items',clear:true},{store:'events',clear:true}],false);
+  a.state.items=[];a.state.events=[];
   const oldStock={id:'v7',name:'冰箱贴',category:'其他',quantity:2,unit:'个',location:'客厅-地面盒子'};
   await w.DB.putItem(oldStock);
   const [legacy]=await w.DB.getAllItems();

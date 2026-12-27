@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=47">
+  <link rel="stylesheet" href="./styles.css?v=48">
 </head>
 <body>
   <header class="appbar">
@@ -118,9 +118,24 @@
 
     <!-- 统计 -->
     <section id="view-stats" class="view">
-      <div class="grid2"><div class="kpi"><b id="stat-total"></b>库存批次</div><div class="kpi"><b id="stat-value"></b>库存总值</div><div class="kpi"><b id="stat-waste"></b>累计浪费</div></div>
+      <div class="grid2"><div class="kpi"><b id="stat-total"></b>在库批次</div><div class="kpi"><b id="stat-value"></b>在库原值</div><div class="kpi"><b id="stat-waste"></b>累计浪费</div></div>
+      <div class="card-block" id="asset-report">
+        <h2>家庭资产与采购</h2>
+        <p class="tip" id="asset-note"></p>
+        <details class="xm-panel"><summary>在库原值分布</summary><div id="asset-groups"></div></details>
+        <details class="xm-panel"><summary id="idle-title">闲置资产</summary><div id="idle-assets"></div></details>
+        <div class="report-line"><label for="report-month">采购月份</label><select id="report-month"></select></div>
+        <div class="report-line"><strong id="month-total"></strong><span id="month-loss"></span></div>
+        <p class="tip" id="month-note"></p>
+        <details class="xm-panel"><summary>当月采购明细</summary><div id="month-lines"></div></details>
+        <details class="xm-panel"><summary>历史单价与采购渠道</summary>
+          <input id="price-search" type="search" placeholder="搜索物品名称或采购来源" aria-label="搜索物品名称或采购来源">
+          <div id="price-lines"></div>
+        </details>
+        <details class="xm-panel"><summary id="missing-title">待补采购信息</summary><div id="missing-costs"></div></details>
+      </div>
       <div class="card-block">
-        <h2>分类占比</h2>
+        <h2>在库批次占比</h2>
         <canvas id="chart-cat2" class="chart"></canvas>
       </div>
       <div class="card-block">
@@ -420,7 +435,9 @@
       <details class="xm-panel item-extra"><summary>价格、备注与更多 · 选填</summary>
         <label>采购来源<input id="item-source" maxlength="80" list="sources" placeholder="选填，如超市、京东"></label>
         <datalist id="sources"><option>超市</option><option>京东</option><option>淘宝</option><option>菜市场</option></datalist>
-        <div class="two"><label>价格(¥)<input id="item-price" type="number" min="0" step="0.01" placeholder="选填"></label><label>使用者<select id="item-member"></select></label></div>
+        <div class="two"><label>单价（元）<input id="item-price" type="number" min="0" step="0.01" placeholder="选填"></label><label>使用者<select id="item-member"></select></label></div>
+        <label>原购数量 · 选填<input id="purchase-qty" type="number" min="0" step="any" placeholder="默认取首次入库数量"></label>
+        <small>填写购买日期后计入对应月份。拆分批次共用一次采购记录，原购数量按上方单件单位填写。</small>
         <label>条码/编号<input id="item-barcode" placeholder="手动填写条码或编号"></label><label>备注<input id="item-note" placeholder="选填"></label>
       </details>
       <div class="sheet-actions">
@@ -557,11 +574,11 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=47"></script>
-  <script src="./js/db.js?v=47"></script>
-  <script src="./js/recipes.js?v=47"></script>
-  <script src="./js/nutrition.js?v=47"></script>
-  <script src="./js/spaces.js?v=47"></script>
-  <script src="./js/app.js?v=47"></script>
+  <script src="./js/knowledge.js?v=48"></script>
+  <script src="./js/db.js?v=48"></script>
+  <script src="./js/recipes.js?v=48"></script>
+  <script src="./js/nutrition.js?v=48"></script>
+  <script src="./js/spaces.js?v=48"></script>
+  <script src="./js/app.js?v=48"></script>
 </body>
 </html>

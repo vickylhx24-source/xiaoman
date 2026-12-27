@@ -1062,6 +1062,7 @@
       $('item-barcode').value = it.barcode;
       $('item-source').value=it.purchaseSource||'';
       $('item-price').value = it.price;
+      $('purchase-qty').value=copy?'':it.purchaseQty||'';
       $('item-note').value = it.note;
       $('item-member').value = it.member;
       if (it.photo) f.dataset.photo = it.photo;
@@ -1105,6 +1106,7 @@
       barcode: $('item-barcode').value.trim(),
       purchaseSource:$('item-source').value.trim(),
       price: $('item-price').value === '' ? '' : Number($('item-price').value),
+      purchaseQty:$('purchase-qty').valueAsNumber||'',
       note: $('item-note').value.trim(),
       member: $('item-member').value,
       art: f.dataset.art || '',
@@ -1154,6 +1156,7 @@
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
     if($('view-reminders').classList.contains('active')) renderReminders();
+    if($('view-stats').classList.contains('active'))renderStats();
     if($('data-check').open)inspectData();
     renderItems();
   }
@@ -1165,6 +1168,7 @@
     await removeRecords('items',[state.editingId]);
     state.items = await DB.getAllItems(); markCalDirty();
     showSheet('sheet-item', false);
+    if($('view-stats').classList.contains('active'))renderStats();
     if($('view-reminders').classList.contains('active')) renderReminders();
     if($('data-check').open)inspectData();
     renderItems();
@@ -1175,12 +1179,12 @@
     const it = state.items.find(x => x.id === id);
     if (!it) return;
     if (!confirm('标记为「已丢弃/过期」？将记录浪费金额并从清单移除。')) return;
-    const val = (Number(it.price) || 0) * (Number(it.quantity) || 0);
+    const val = costOf(it)/100;
     await removeRecords('items',[id],{ id: 'ev-' + Date.now(), type:'waste',date:todayStr(),
-      itemName:it.name,category:it.category,value:val });
+      itemName:it.name,category:it.category,value:val,priceMissing:!hasPrice(it.price),expiredAtDiscard:statusOf(it).expired });
     state.items = await DB.getAllItems(); markCalDirty();
     state.events = await DB.getAllEvents();
-    toast('已记录浪费 ¥' + val.toFixed(2));
+    toast(hasPrice(it.price)?'已记录浪费 ¥'+val.toFixed(2):'已记录丢弃，金额可在浪费明细补填');
     renderItems();
   }
 
@@ -3230,7 +3234,7 @@
       const panel = document.createElement('details');
       panel.className = 'xm-panel';
       const categories = new Set([...KB.categories.map(c=>c.id),row.category || '其他']);
-      panel.innerHTML = '<summary>'+escapeHtml(row.itemName)+' · ¥'+Number(row.value||0).toFixed(2)+'<br><small>'+escapeHtml(row.date)+' · '+escapeHtml(row.category||'其他')+'　编辑</small></summary>'+
+      panel.innerHTML = '<summary>'+escapeHtml(row.itemName)+' · '+(row.priceMissing?'待补金额':'¥'+Number(row.value||0).toFixed(2))+'<br><small>'+escapeHtml(row.date)+' · '+escapeHtml(row.category||'其他')+(row.expiredAtDiscard?' · 丢弃时已过期':'')+'　编辑</small></summary>'+
         '<form><label>物品名称<input name="itemName" required></label>'+
         '<label>分类<select name="category">'+[...categories].map(c=>'<option>'+escapeHtml(c)+'</option>').join('')+'</select></label>'+
         '<label>丢弃日期<input type="date" required name="date" max="'+todayStr()+'"></label>'+
@@ -3238,6 +3242,7 @@
         '<div class="sheet-actions"><button class="block-btn danger" type="button">删除明细</button><button class="block-btn primary">保存修改</button></div></form>';
       const form = panel.querySelector('form');
       for (const key of ['itemName','category','date','value']) form.elements[key].value = key==='value' ? Number(row.value||0).toFixed(2) : row[key] || '其他';
+      if(row.priceMissing)form.elements.value.value='';
       async function save(remove) {
         if (form.dataset.busy) return;
         const data = Object.fromEntries(new FormData(form));
@@ -3246,7 +3251,7 @@
         form.dataset.busy='1';
         try {
           if (remove) await removeRecords('events',[row.id]);
-          else await DB.putEvent({...row,...data,itemName:data.itemName.trim(),value:Number(data.value)});
+          else await DB.putEvent({...row,...data,itemName:data.itemName.trim(),value:Number(data.value),priceMissing:false});
           state.events = await DB.getAllEvents();
           renderStats();
           toast(remove?'明细已删除':'浪费记录已更新');
@@ -3258,13 +3263,137 @@
       box.append(panel);
     }
   }
+  const hasPrice=p=>p!=='' && p!=null && Number.isFinite(Number(p)) && Number(p)>=0;
+  const costOf=r=>hasPrice(r.price)&&r.quantity>0?Math.round(Math.round(Number(r.price)*100)*Number(r.quantity)):0;
+  const money=cents=>'¥'+(cents/100).toFixed(2);
+  const sumCosts=rows=>rows.reduce((total,r)=>total+costOf(r),0);
+  function assetReport(items,events,now=Date.now()){
+    const stock=items.filter(r=>r.quantity>0);
+    const idle=stock.filter(r=>r.attributes?.assetStatus==='闲置');
+    const stale=stock.filter(r=>KB.typeOf(r)!=='消耗品'&&!r.attributes?.assetStatus &&
+      now-(r.updatedAt||r.createdAt)>=90*86400000);
+    const roots=new Map(),first=new Map(),latest=new Map(),byId=new Map();
+    for(const row of items){
+      if(row.demo)continue;
+      byId.set(row.id,row);
+      const key=row.rootId||row.id;
+      if(!roots.has(key)||row.updatedAt>roots.get(key).updatedAt)roots.set(key,row);
+    }
+    for(const e of events){
+      if(e.type!=='stock')continue;
+      const key=e.root||e.itemId;
+      if(['入库','采购入库'].includes(e.action)&&e.itemId===key&&!first.has(key))first.set(key,e);
+      if(e.purchase&&(!latest.has(key)||e.ts>=latest.get(key).ts))latest.set(key,e);
+    }
+    const purchases=[];
+    for(const key of new Set([...roots.keys(),...latest.keys()])){
+      const start=first.get(key),edit=latest.get(key),snap=edit?.purchase;
+      const row=byId.get(edit?.itemId)||roots.get(key);
+      const name=edit?.itemName||row?.name,category=KB.resolveCategory(edit?.category||row?.category,name);
+      const price=snap?.price??row?.price;
+      const source=String(snap?.source??row?.purchaseSource??'').trim();
+      const date=String((snap?.date??row?.purchaseDate)||(start?.action==='采购入库'?start.date:'')||'');
+      const entered=snap?.quantity??row?.purchaseQty;
+      const quantity=Number(entered||start?.qty||0);
+      if(!date&&!source&&!hasPrice(price)&&!row?.purchaseQty)continue;
+      const unit=snap?.unit||row?.unit||'';
+      const known=quantity>0&&(!start?.unit||start.unit===unit||Number(entered)>0);
+      purchases.push({id:row?.id,name,category,price,source,date,unit,quantity:known?quantity:null,
+        complete:!!date&&known&&hasPrice(price)});
+    }
+    purchases.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+    return {stock,idle,stale,purchases};
+  }
+  function renderAssets(report){
+    const {stock,idle,stale,purchases}=report;
+    const groupBy=(rows,key)=>{
+      const map=new Map();
+      for(const row of rows){
+        const value=key(row);
+        if(!map.has(value))map.set(value,[]);
+        map.get(value).push(row);
+      }
+      return [...map];
+    };
+    const line=(a,b)=>'<div class="report-line"><span>'+escapeHtml(a)+'</span><strong>'+escapeHtml(b)+'</strong></div>';
+    const tip=s=>'<p class="tip">'+escapeHtml(s)+'</p>';
+    const panel=(title,body)=>'<details class="xm-panel"><summary>'+escapeHtml(title)+'</summary>'+body+'</details>';
+    const edit=r=>r.id?'<button class="link-btn" data-cost-id="'+escapeHtml(r.id)+'">编辑批次</button>':'';
+    const pending=purchases.filter(p=>!p.complete);
+    $('asset-note').textContent='在库原值按剩余数量 × 单价计算，含过期未丢弃库存。'+stock.filter(i=>!hasPrice(i.price)).length+' 批未填单价，不计入金额。';
+    $('asset-groups').innerHTML=groupBy(stock,i=>KB.groupOf(i.category)).sort((a,b)=>sumCosts(b[1])-sumCosts(a[1])).map(([g,rows])=>
+      panel(g+' · '+rows.length+' 批 · '+money(sumCosts(rows)),groupBy(rows,i=>i.category).map(([c,rs])=>line(c+' · '+rs.length+' 批',money(sumCosts(rs)))).join(''))).join('')||tip('暂无在库物品');
+    $('idle-title').textContent='闲置资产 · '+idle.length+' 批 · '+money(sumCosts(idle));
+    const assetLines=rows=>rows.map(r=>line(r.name,hasPrice(r.price)?money(costOf(r)):'未填单价')+tip(r.location||'未填位置')+edit(r)).join('');
+    $('idle-assets').innerHTML=tip('只汇总使用状态为「闲置」的物品。')+assetLines(idle)+
+      (stale.length?panel('90 天未更新 · '+stale.length+' 批待核对',tip('未设置使用状态，未计入闲置金额。')+assetLines(stale)):'');
+    const month=$('report-month'),selected=month.value;
+    const losses=state.events.filter(e=>e.type==='waste');
+    const months=new Set([...purchases,...losses].filter(e=>e.date).map(e=>e.date.slice(0,7)));
+    for(let n=0;n<6;n++){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-n);months.add(localDate(d).slice(0,7));}
+    month.replaceChildren(...[...months].sort().reverse().map(m=>new Option(m,m)));
+    month.value=months.has(selected)?selected:todayStr().slice(0,7);
+    const unitPrice=r=>hasPrice(r.price)?money(Math.round(r.price*100))+'/'+(r.unit||'件'):'未填单价';
+    const info=r=>tip([r.date||'缺购买日期',r.source||'未填来源',r.quantity?r.quantity+r.unit:'缺原购数量',unitPrice(r)].join(' · '));
+    month.onchange=()=>{
+      const rows=purchases.filter(p=>p.date.startsWith(month.value));
+      const complete=rows.filter(p=>p.complete);
+      const discarded=losses.filter(e=>e.date?.startsWith(month.value));
+      const lossTotal=records=>records.reduce((v,e)=>v+Math.round(Number(e.value||0)*100),0);
+      const loss=lossTotal(discarded);
+      $('month-total').textContent='已记录采购 '+money(sumCosts(complete));
+      $('month-loss').textContent='丢弃损耗 '+money(loss);
+      $('month-note').textContent=complete.length+' 笔已计入，'+(rows.length-complete.length)+' 笔缺价格或原购数量。按购买日期统计，待购入库默认当天。';
+      if(discarded.length){
+        const expired=discarded.filter(e=>e.expiredAtDiscard);
+        const missing=discarded.filter(e=>e.priceMissing).length;
+        $('month-note').textContent+='当月丢弃 '+discarded.length+' 笔，其中已标记过期 '+expired.length+' 笔（'+money(lossTotal(expired))+'）。'+(missing?missing+' 笔待补损耗金额。':'');
+      }
+      $('month-lines').innerHTML=groupBy(rows,r=>r.category).map(([c,rs])=>
+        panel(c+' · '+rs.length+' 笔 · '+money(sumCosts(rs.filter(r=>r.complete))),rs.map(r=>
+          line(r.name,r.complete?money(costOf(r)):'待补')+info(r)+edit(r)).join(''))).join('')||tip('当月暂无采购记录');
+    };
+    month.onchange();
+    $('missing-title').textContent='待补采购信息 · '+pending.length+' 笔';
+    $('missing-costs').innerHTML=groupBy(pending,r=>r.category).map(([c,rs])=>panel(c+' · '+rs.length+' 笔',
+      rs.map(r=>line(r.name,r.id?'':'历史批次')+info(r)+edit(r)).join(''))).join('')||tip('暂无待补记录');
+    const search=$('price-search');
+    const priced=groupBy(purchases.filter(r=>hasPrice(r.price)),r=>JSON.stringify([r.name.trim().toLowerCase(),r.unit]));
+    search.oninput=()=>{
+      const q=search.value.trim().toLowerCase();
+      const found=priced.filter(([,rs])=>rs.some(r=>(r.name+' '+r.source).toLowerCase().includes(q)));
+      let limit=12;
+      const paint=()=>{
+        $('price-lines').innerHTML=tip('按同名、同单位比较。各渠道展示最低记录单价，请核对包装规格。')+
+          (found.slice(0,limit).map(([,rs])=>panel(rs[0].name+' · '+rs.length+' 笔 · 最低 '+unitPrice(rs.reduce((a,b)=>+a.price<=+b.price?a:b)),
+            groupBy(rs,r=>r.source||'未填来源').map(([s,group])=>line(s,unitPrice(group.reduce((a,b)=>+a.price<=+b.price?a:b)))).join('')+
+            rs.map(r=>info(r)).join(''))).join('')||tip('暂无匹配的价格记录'));
+        if(limit<found.length){
+          const button=document.createElement('button');button.className='link-btn';button.textContent='显示更多';
+          button.onclick=()=>{limit+=12;paint();};$('price-lines').append(button);
+        }
+      };
+      paint();
+    };
+    search.oninput();
+    $('asset-report').onclick=e=>{
+      const id=e.target.closest('[data-cost-id]')?.dataset.costId;
+      if(!id)return;
+      openItemSheet(id);
+      $('item-price').closest('details').open=true;
+      $('type-details').closest('details').open=true;
+      $('type-details').scrollIntoView({block:'center'});
+    };
+  }
   function renderStats() {
     renderWasteList();
-    $('stat-total').textContent = state.items.length;
-    $('stat-value').textContent = '¥'+state.items.reduce((v,i)=>v+Number(i.price||0)*Number(i.quantity||0),0).toFixed(0);
+    const report=assetReport(state.items,state.events);
+    renderAssets(report);
+    $('stat-total').textContent = report.stock.length;
+    $('stat-value').textContent = money(sumCosts(report.stock));
     $('stat-waste').textContent = '¥'+state.events.filter(e=>e.type==='waste').reduce((v,e)=>v+Number(e.value||0),0).toFixed(2);
     const byCat = Object.create(null);
-    state.items.forEach(it => { byCat[it.category] = (byCat[it.category] || 0) + 1; });
+    report.stock.forEach(it => { byCat[it.category] = (byCat[it.category] || 0) + 1; });
     const segs = KB.categories.filter(c => byCat[c.id]).map(c => ({ label: c.id, value: byCat[c.id], color: catColor(c.id) }));
     drawDoughnut($('chart-cat2'), segs);
 
@@ -3294,6 +3423,7 @@
 
   function renderShopping() {
     const box = $('shopping-list');
+    const prices=new Map([...box.querySelectorAll('[data-buy-price]')].map(el=>[el.dataset.buyPrice,el.value]));
     $('purchase-tools').hidden=!state.shopping.length;
     const done=state.shopping.filter(s=>s.done);
     const all=$('stock-done');
@@ -3304,7 +3434,9 @@
     $('shopping-clear').style.display = 'block';
     box.innerHTML = state.shopping.map(s => `<div class="shop-item ${s.done ? 'done' : ''}">
       <label><input type="checkbox" data-sh="${s.id}" ${s.done ? 'checked' : ''}> <span>${escapeHtml(s.name)} ×${s.qty}</span></label>
+      <input type="number" inputmode="decimal" min="0" step="0.01" placeholder="单价 ¥" aria-label="${escapeHtml(s.name)}单价（元）" data-buy-price="${escapeHtml(s.id)}">
       <button class="link-btn" data-stock="${escapeHtml(s.id)}">入库</button><button class="mini del" data-shdel="${s.id}">✕</button></div>`).join('');
+    box.querySelectorAll('[data-buy-price]').forEach(el=>{el.value=prices.get(el.dataset.buyPrice)||'';});
     box.querySelectorAll('[data-sh]').forEach(c => c.addEventListener('change', async () => {
       const s = state.shopping.find(x => x.id === c.dataset.sh); s.done = c.checked; await DB.putShopping(s); renderShopping();
     }));
@@ -4531,13 +4663,17 @@
     const rows=state.shopping.filter(s=>batch?s.done:s.id===button.dataset.stock);
     if(!rows.length || stocking) return;
     const purchaseSource=$('purchase-source').value.trim();
+    const prices=new Map([...$('shopping-list').querySelectorAll('[data-buy-price]')].map(el=>[el.dataset.buyPrice,el]));
     const changes=[];
     for(const row of rows){
+      const input=prices.get(row.id);
+      if(input&&!input.reportValidity())return;
+      const price=input?.value?input.valueAsNumber:'';
       const prev=lastItem(row.name);
       const category=(row.cat&&KB.resolveCategory(row.cat,row.name))||prev?.category||KB.classifyByName(row.name);
       const same=prev?.category===category?prev:null;
       const location=state.settings.personal.lastPlaces?.[placeKey({name:row.name,category})] || same?.location || KB.categoryById(category).loc;
-      const item=makeItem({name:row.name,quantity:Number(row.qty)||1,category,location,purchaseSource,
+      const item=makeItem({name:row.name,quantity:Number(row.qty)||1,category,location,purchaseSource,price,purchaseDate:todayStr(),
         unit:row.unit||same?.unit||'个',art:remembered('item',row.name)||same?.art||''});
       changes.push({store:'items',add:item},{store:'shopping',remove:row.id,expect:row});
     }
@@ -4547,12 +4683,12 @@
       await DB.commit(changes,'采购入库');
       markCalDirty();
       if(batch || rows.length===state.shopping.length) $('purchase-source').value='';
-      toast('已入库 '+rows.length+' 批，可在物品页补日期');
+      toast('已入库 '+rows.length+' 批'+(changes.some(c=>c.add?.price==='')?'，可在统计页补单价':''));
     } catch { toast('入库失败，请核对待购清单'); }
     finally { stocking=false; button.disabled=false; }
     state.items=await DB.getAllItems();
     state.shopping=await DB.getAllShopping();
-    renderShopping();
+    renderStats();
   }
   let undoTimer;
   async function removeRecords(store,ids,waste) {

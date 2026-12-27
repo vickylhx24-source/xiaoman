@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=51">
+  <link rel="stylesheet" href="./styles.css?v=52">
 </head>
 <body>
   <header class="appbar">
@@ -92,6 +92,10 @@
       <div id="inside-tier" aria-label="本层在库物品" hidden></div>
       <details id="space-insight" class="xm-panel"><summary>空间统计与待整理</summary><div></div></details>
       <details id="recent-stock" class="xm-panel"><summary>最近变动与收藏</summary><div></div></details>
+      <details id="assets-panel" class="xm-panel"><summary>收藏图鉴与借还</summary>
+        <select id="assets-filter" aria-label="查看资产"><option>收藏图鉴</option><option>借出中</option><option>借还历史</option><option>待处理</option><option>套装配件</option><option>购买凭证</option></select>
+        <p id="assets-total" class="tip"></p><div id="assets-grid"></div>
+      </details>
       <button type="button" id="find-map" hidden></button>
       <div class="filters">
         <select aria-label="分类" id="filter-cat"></select>
@@ -235,7 +239,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v51 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v52 · 更新记录</summary>
+        <p>v52 · 收藏图鉴、纪念故事、借还记录、闲置处理、套装配件和购买凭证。</p>
         <p>v51 · 首页七个模块可调整。库存可切换紧凑与插画视图，大列表分批显示。新照片自动压缩，可检查重复照片。</p>
         <p>v50 · Excel 库存清单、空间统计和会员与权益。</p>
         <p>v49 · 物品回收站、品牌搜索和备份检查。</p>
@@ -457,6 +462,21 @@
         <p class="tip">同名、同分类、同单位合计，超过上限时提醒，已过期的除外。</p>
       </details>
       <details id="item-history" class="xm-panel" hidden></details>
+      <details id="asset-fields" class="xm-panel item-extra"><summary>收藏、借还与凭证 · 选填</summary>
+        <label>纪念地点<input id="asset-city" maxlength="100" placeholder="如杭州 · 西湖"></label>
+        <label>纪念日期<input type="date" id="asset-day"></label>
+        <label>收藏故事<textarea id="asset-story" rows="2" maxlength="1500"></textarea></label>
+        <label>闲置处理<select id="asset-plan"><option value="">无</option><option>待转赠</option><option>待出售</option><option>待处理</option></select></label>
+        <label>整批借给谁<input id="asset-who" maxlength="60" placeholder="部分借出请先拆分批次"></label>
+        <div class="two"><label>借出日期<input type="date" id="asset-start"></label><label>约定归还日<input type="date" id="asset-due"></label></div>
+        <label>套装配件（每行一件）<textarea id="asset-parts" rows="3" maxlength="1500"></textarea></label>
+        <div id="parts-check"></div>
+        <label>订单编号<input id="asset-order" maxlength="120"></label>
+        <label>购买或保修凭证图片<input type="file" id="asset-file" accept="image/*"></label>
+        <small>请先遮挡卡密等敏感信息。图片随 JSON 备份保存。</small>
+        <img id="asset-preview" alt="凭证预览" hidden>
+        <button type="button" id="asset-clear" class="link-btn" hidden>移除凭证图片</button>
+      </details>
       <div id="item-suggestion" class="tip"></div>
       <details class="xm-panel item-extra"><summary>日期与提醒 · 选填</summary>
         <div id="item-dates" class="two"><label>到期日<input id="item-expiry" type="date"></label><label>预计用完<input id="item-finish" type="date"></label></div>
@@ -610,12 +630,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=51"></script>
-  <script src="./js/db.js?v=51"></script>
-  <script src="./js/recipes.js?v=51"></script>
-  <script src="./js/nutrition.js?v=51"></script>
-  <script src="./js/spaces.js?v=51"></script>
-  <script src="./js/stockbook.js?v=51"></script>
-  <script src="./js/app.js?v=51"></script>
+  <script src="./js/knowledge.js?v=52"></script>
+  <script src="./js/db.js?v=52"></script>
+  <script src="./js/recipes.js?v=52"></script>
+  <script src="./js/nutrition.js?v=52"></script>
+  <script src="./js/spaces.js?v=52"></script>
+  <script src="./js/stockbook.js?v=52"></script>
+  <script src="./js/app.js?v=52"></script>
 </body>
 </html>

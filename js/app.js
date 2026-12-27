@@ -209,6 +209,7 @@
     let gesture;
     bindStockShortcuts();
     bindDisplay();
+    bindAssets();
     $('show-item-options').onclick=()=>{
       $('item-form').dataset.allOptions='1';
       itemFields($('item-cat').value,$('item-name').value);
@@ -776,9 +777,8 @@
     if (panel.dataset.category===kind) return;
     panel.dataset.category=kind;
     const fields = [['purchaseDate','购买日期','date']];
-    if(type==='耐用品') fields.push(['warranty','保修截止日期','date'],['accessories','配件']);
+    if(type==='耐用品') fields.push(['warranty','保修截止日期','date']);
     if(KB.groupOf(category)==='衣物家纺') fields.push(['season','季节'],['color','颜色']);
-    if(tool || category==='厨具餐具') fields.push(['borrower','借给谁']);
     const draft = $('item-form').typeDraft;
     panel.querySelectorAll('input').forEach(input=>draft[input.name]=input.value);
     panel.innerHTML=fields.map(([key,label,type])=>'<label>'+label+'<input name="'+key+'" type="'+(type||'text')+'"></label>').join('');
@@ -1093,6 +1093,7 @@
     f.scrollTop = 0;
     $('item-open').max=todayStr();
     setupCare(id&&!copy?state.items.find(i=>i.id===id):null);
+    loadAssets(id&&!copy?state.items.find(i=>i.id===id):undefined);
     $('item-history').open=false;
     $('pack-panel').open=false;
     $('pack-total').textContent='';
@@ -1184,6 +1185,13 @@
       photo: f.dataset.photo || ''
     };
     $('type-details').querySelectorAll('input').forEach(input=>data[input.name]=input.value.trim());
+    if(proofBusy)return toast('凭证压缩中，请稍后保存');
+    for(const [id,k] of Object.entries(assetFields))data[k]=$('asset-'+id).value.trim();
+    if(!data.borrower&&(data.lentOn||data.returnDue))return toast('请填写借给谁');
+    if(data.borrower&&!data.lentOn&&!state.items.find(i=>i.id===state.editingId)?.borrower)data.lentOn=todayStr();
+    if(data.returnDue&&data.returnDue<data.lentOn)return toast('归还日不能早于借出日');
+    showParts();
+    data.parts=parts;data.accessories=parts.map(p=>p.name).join('\n');data.receipt=proof;
     data.care={};
     for(const [k,label] of careTypes.entries()){
       const days=$('cycle-'+k).valueAsNumber,date=$('since-'+k).value;
@@ -1268,7 +1276,7 @@
     if((a.rootId||a.id)!==(b.rootId||b.id)) return false;
     if((a.containerId||'')!==(b.containerId||''))return false;
     const ignore=new Set(['id','rootId','quantity','location','updatedAt','containerId']);
-    return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>ignore.has(k)||a[k]===b[k]||(['care','attributes'].includes(k) && JSON.stringify(a[k]||{})===JSON.stringify(b[k]||{})));
+    return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>ignore.has(k)||a[k]===b[k]||(['care','attributes','parts','loans'].includes(k) && JSON.stringify(a[k]||{})===JSON.stringify(b[k]||{})));
   }
   function openMove(id,opening=false) {
     const item=state.items.find(i=>i.id===id);
@@ -1383,6 +1391,7 @@
       if(!opening && (rows.some((r,i)=>!r.location||(r.location===item.location&&(i||parent.value===(item.containerId||'')))) ||
         new Set(rows.map(r=>r.location)).size!==rows.length)) return toast('请为每份选择不同的新位置');
       if(rows.some(r=>!(r.n>0)) || !(amount<=total)) return toast('请检查各位置数量及总数');
+      if(item.borrower&&(amount<total||rows.length>1))return toast('借出中的物品请先确认归还再拆分');
       const updatedAt=Date.now(),moved={...item,location,updatedAt};
       if(!fields.disabled){
         moved.openDate=date.value;
@@ -1469,6 +1478,119 @@
   function favorite(it){
     return state.settings.personal.favorites?.includes(placeKey(it)) || false;
   }
+  const assetFields={city:'memoryCity',day:'memoryDate',story:'story',plan:'disposal',who:'borrower',start:'lentOn',due:'returnDue',order:'orderNumber'};
+  let proof='',proofBusy=false,proofVersion=0,parts=[];
+  function setProof(src){
+    proof=src||'';
+    const img=$('asset-preview');
+    img.hidden=$('asset-clear').hidden=!proof;
+    if(proof)img.src=proof;else img.removeAttribute('src');
+  }
+  function showParts(){
+    const names=$('asset-parts').value.split('\n').map(s=>s.trim()).filter(Boolean);
+    const old=parts.slice();
+    parts=names.map(name=>{
+      const at=old.findIndex(p=>p.name===name);
+      return at<0?{name,present:false}:old.splice(at,1)[0];
+    });
+    const box=$('parts-check');box.replaceChildren();
+    if(parts.length)box.append('勾选已齐备的配件');
+    for(const part of parts){
+      const label=document.createElement('label'),check=document.createElement('input');
+      check.type='checkbox';check.checked=part.present;
+      check.onchange=()=>part.present=check.checked;
+      label.append(check,part.name);box.append(label);
+    }
+  }
+  function loadAssets(it={}){
+    proofVersion++;proofBusy=false;
+    for(const [id,k] of Object.entries(assetFields))$('asset-'+id).value=it[k]||'';
+    $('asset-start').max=todayStr();
+    $('asset-who').readOnly=!!it.borrower;
+    $('asset-who').placeholder=it.borrower?'请在详情归还':'部分借出请先拆分批次';
+    parts=(it.parts||[]).map(p=>({...p}));
+    $('asset-parts').value=parts.map(p=>p.name).join('\n')||it.accessories||'';
+    showParts();setProof(it.receipt);
+  }
+  function bindAssets(){
+    $('assets-panel').ontoggle=renderAssetGallery;
+    $('assets-filter').onchange=renderAssetGallery;
+    $('asset-parts').oninput=showParts;
+    $('asset-clear').onclick=()=>{proofVersion++;proofBusy=false;setProof('');};
+    $('asset-file').onchange=async e=>{
+      const file=e.target.files[0];if(!file)return;
+      e.target.value='';
+      const token=++proofVersion;proofBusy=true;
+      try{
+        const src=await compressImageFile(file,1400,.8,260*1024);
+        if(token===proofVersion)setProof(src);
+      }catch{toast('凭证读取失败，请重新选择');}
+      finally{if(token===proofVersion)proofBusy=false;}
+    };
+  }
+  function renderAssetGallery(){
+    const grid=$('assets-grid');grid.replaceChildren();
+    if(!$('assets-panel').open)return;
+    const mode=$('assets-filter').value;
+    const rows=state.items.filter(i=>i.quantity>0&&({
+      收藏图鉴:KB.typeOf(i)==='收藏品'||favorite(i)||i.story||i.memoryCity||i.memoryDate,
+      借出中:i.borrower,借还历史:i.loans?.length,待处理:i.disposal||i.attributes?.assetStatus==='闲置',
+      套装配件:i.parts?.length||i.accessories,购买凭证:i.orderNumber||i.receipt||i.warranty
+    })[mode]);
+    if(mode==='借出中')rows.sort((a,b)=>(a.returnDue||'9999').localeCompare(b.returnDue||'9999'));
+    $('assets-total').textContent=rows.length?'在库 '+rows.length+' 批 · 点击查看详情':'暂无记录，可在物品编辑页填写';
+    function draw(start){
+      for(const i of rows.slice(start,start+18)){
+        const b=document.createElement('button');
+        if(i.photo&&!i.art){
+          const img=new Image();img.loading='lazy';img.className='thumb';img.src=i.photo;img.alt='';b.append(img);
+        }else b.innerHTML=itemThumbnail(i.name,i.category,i.art,true);
+        const note=mode==='借出中'?[i.borrower,i.returnDue,i.returnDue&&i.returnDue<todayStr()?'已逾期':''].filter(Boolean).join(' · '):
+          mode==='待处理'?i.disposal||'闲置':mode==='套装配件'?partStatus(i):i.memoryCity||'';
+        const name=document.createElement('strong'),loc=document.createElement('small');
+        name.textContent=i.name;loc.textContent=i.location||'未定位';
+        b.append(name,note,loc);b.onclick=()=>stockDetail(i.id);grid.append(b);
+      }
+      if(rows.length>start+18){
+        const more=document.createElement('button');more.textContent='查看更多';
+        more.onclick=()=>{more.remove();draw(start+18);};grid.append(more);
+      }
+    }
+    draw(0);
+  }
+  function partStatus(i){
+    return i.parts?.length?'配件齐备 '+i.parts.filter(p=>p.present).length+'/'+i.parts.length:i.accessories||'';
+  }
+  function assetDetail(row,section,line,action){
+    for(const [key,label] of [['memoryCity','纪念地点'],['memoryDate','纪念日期'],['story','故事'],['disposal','闲置处理'],['orderNumber','订单编号'],['warranty','保修截止']]){
+      if(row[key])line(section,label+' · '+row[key]);
+    }
+    if(row.receipt){
+      const details=document.createElement('details'),head=document.createElement('summary'),img=new Image();
+      head.textContent='查看凭证';img.alt='购买或保修凭证';img.loading='lazy';img.src=row.receipt;
+      details.append(head,img);section.append(details);
+    }
+    if(row.parts?.length||row.accessories)line(section,partStatus(row));
+    for(const part of row.parts||[])line(section,(part.present?'✓ ':'待核对 · ')+part.name);
+    if(row.borrower){
+      line(section,'借给 '+row.borrower+' · '+(row.lentOn||'日期未记')+(row.returnDue?' · 应还 '+row.returnDue:''));
+      action(section,'确认归还',async()=>{
+        if(!confirm('确认 '+row.borrower+' 已归还整批「'+row.name+'」？'))return;
+        const loan={who:row.borrower,start:row.lentOn||'',due:row.returnDue||'',end:todayStr()};
+        const put={...row,borrower:'',lentOn:'',returnDue:'',loans:[loan,...(row.loans||[])],updatedAt:Date.now()};
+        try{
+          await DB.commit([{store:'items',expect:row,put}],'归还');
+          state.items=await DB.getAllItems();renderItems();toast('已归还，原存放位置已保留');
+        }catch{toast('记录已变化，请刷新核对');}
+      });
+    }
+    if(row.loans?.length){
+      const d=document.createElement('details'),head=document.createElement('summary');
+      head.textContent='借还历史 · '+row.loans.length;d.append(head);
+      for(const l of row.loans)line(d,l.who+' · '+(l.start||'日期未记')+' 借出 · '+l.end+' 归还');
+      section.append(d);
+    }
+  }
   function stockDetail(id){
     const it=state.items.find(i=>i.id===id);
     if(!it) return;
@@ -1512,6 +1634,7 @@
       line(section,[row.id===id?'当前批次':'',row.quantity+row.unit,row.location||'未定位',row.member,
         s.opened?'已开封':'',s.eff?s.eff+(s.expired?' 已过期':' 到期'):''].filter(Boolean).join(' · '));
       if(row.note)line(section,'备注 · '+row.note);
+      assetDetail(row,section,line,action);
       line(section,[row.brand,row.purchaseDate||(row.createdAt&&localDate(new Date(row.createdAt))),row.purchaseSource,
         row.price!=='' && row.price!=null?'¥'+row.price+'/'+row.unit:''].filter(Boolean).join(' · '));
       const type=KB.typeOf(row);
@@ -1649,6 +1772,7 @@
     if(!rows.length)box.textContent='暂无在库物品';
   }
   function renderItems() {
+    renderAssetGallery();
     renderSpaceInsight();
     renderRecent();
     $('stock-brands').replaceChildren(...[...new Set(state.items.map(i=>i.brand).filter(Boolean))].map(b=>new Option(b,b)));
@@ -1826,6 +1950,8 @@
     let badges = consumable?'':'<span class="badge gray">'+escapeHtml(it.attributes?.progress||it.attributes?.assetStatus||type)+'</span>';
     if(type==='收纳容器')badges='<button type="button" class="badge gray" data-act="detail" data-id="'+escapeHtml(it.id)+'">查看盒内 · '+childrenOf(it.id).length+' 批 ›</button>';
     if (s.expired) badges += '<span class="badge red">已过期</span>';
+    if(it.borrower)badges+='<span class="badge orange">'+(it.returnDue&&it.returnDue<todayStr()?'归还逾期':'借出中')+'</span>';
+    if(it.disposal)badges+='<span class="badge gray">'+escapeHtml(it.disposal)+'</span>';
     else if (s.expiring) badges += `<span class="badge orange">${s.expiryDays?s.expiryDays+'天后':'今天'}到期</span>`;
     if (s.stockLow && it.quantity>0) badges += '<span class="badge yellow">需要补货</span>';
     if (it.quantity <= 0) badges += '<span class="badge gray">已用完</span>';
@@ -3655,7 +3781,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=51';
+        script.src='./js/fflate.js?v=52';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);

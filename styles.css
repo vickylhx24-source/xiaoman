@@ -797,3 +797,11 @@ button.dish-location,.other-stock summary{cursor:pointer}
 .sheet-body{min-height:0;scroll-padding-block:12px 88px}
 .sheet-body :is(input,textarea,select){scroll-margin-block:8px}
 #release-notes p{color:var(--muted);font-size:14px;line-height:1.6}
+#assets-filter{width:100%;padding:9px;margin-top:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;font-size:16px}
+#assets-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:8px}
+#assets-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font-size:14px}
+#assets-grid small{color:var(--muted);line-height:1.5}
+#asset-preview,#distribution details img{max-width:100%;height:auto}
+#parts-check label{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+#parts-check input{width:20px;height:20px;flex:none;accent-color:var(--primary)}
+#asset-fields>summary{margin-bottom:10px}

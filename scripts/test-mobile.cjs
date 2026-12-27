@@ -421,11 +421,15 @@ async function test(){
  await p.fill('#item-name','相机');
  await p.click('details:has(#item-expiry) summary');
  assert.equal(await p.isVisible('#item-open'),false);
- await p.fill('[name=accessories]','备用电池');
+ await p.click('#asset-fields summary');
+ await p.fill('#asset-parts','备用电池');
+ await p.check('#parts-check input');
+ await p.click('#asset-fields summary');
  await p.fill('#item-name','衬衫');
  await p.fill('[name=season]','夏季');
  await p.fill('#item-name','相机');
- assert.equal(await p.inputValue('[name=accessories]'),'备用电池');
+ assert.equal(await p.inputValue('#asset-parts'),'备用电池');
+ assert(await p.isChecked('#parts-check input'));
  await snap('camera-form');
  await p.click('details:has(#item-expiry) summary');
  await p.fill('#item-name','车厘子');

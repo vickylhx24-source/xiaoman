@@ -69,6 +69,14 @@ const path=require('node:path');
     await p.waitForSelector('#sheet-item.show');
     const size=await p.evaluate(()=>atob(document.querySelector('#item-form').dataset.photo.split(',')[1]).length);
     assert(size<=102400&&size>0);
+    await p.click('#asset-fields summary');
+    await p.setInputFiles('#asset-file',path.resolve(__dirname,'../assets/app/icon-512.png'));
+    await p.waitForSelector('#asset-preview:visible');
+    const receipt=await p.getAttribute('#asset-preview','src');
+    assert(receipt.startsWith('data:image/jpeg;base64,'));
+    assert(Buffer.from(receipt.split(',')[1],'base64').length<260*1024);
+    await p.click('#asset-clear');
+    assert(await p.isHidden('#asset-preview'));
     assert.deepEqual(errors,[]);
     console.log('1000 批、全选与取消、长位置、搜索、动态表单、重复图片、照片压缩通过',size);
   }finally{await browser.close();}

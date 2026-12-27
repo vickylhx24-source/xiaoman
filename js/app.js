@@ -272,23 +272,13 @@
       $('map-zoom').textContent='放大插画';
       $('space-map').scrollIntoView({block:'start'});
     };
-    Spaces.bindMap($('home-map'),value=>{
-      jumpToSpace(value,true);
-      if (!$('cabinet').hidden && !Spaces.describe(value).level) {
-        $('cabinet').open=true;
-        $('cabinet').scrollIntoView({block:'start'});
-      }
-      if(value.startsWith('冰箱-')){
-        $('fridge').open=true;
-        $('fridge').scrollIntoView({block:'start'});
-      }
-    });
+    Spaces.bindMap($('home-map'),value=>openMappedSpace(value,true));
     $('fridge').ontoggle=()=>{if ($('fridge').open) $('space-map').open=false;};
     $('space-map').ontoggle=()=>{
       if ($('space-map').open) { $('fridge').open=false; $('cabinet').open=false; }
     };
     $('cabinet').ontoggle=()=>{if ($('cabinet').open) $('space-map').open=false;};
-    $('map-alert').onchange=renderItems;
+    $('map-count').onchange=$('map-alert').onchange=renderItems;
     function leaveSpace(showMap) {
       $('home-map').classList.remove('large');
       $('map-zoom').textContent='放大插画';
@@ -1723,6 +1713,79 @@
     stockGroups(box,groups,it.name);
     dialog.showModal();
   }
+  function openMappedSpace(value,keepSearch=false){
+    jumpToSpace(value,keepSearch);
+    const panel=value.startsWith('冰箱-')?$('fridge'):$('cabinet');
+    if(!panel.hidden && (!Spaces.describe(value).level||keepSearch)){
+      panel.open=true;
+      panel.scrollIntoView({block:'start'});
+    }
+  }
+  function spaceRecords(){
+    return state.events.filter(e=>e.type==='space').sort((a,b)=>b.ts-a.ts);
+  }
+  function renderSpaceTools(path,rows,markers,query){
+    const personal=state.settings.personal;
+    const pins=Array.isArray(personal.spacePins)?personal.spacePins.filter(p=>typeof p==='string'&&p):[];
+    function links(id,title,paths,keep){
+      const root=$(id);
+      root.replaceChildren();root.hidden=!paths.length;
+      if(!paths.length)return;
+      const head=document.createElement('strong');head.textContent=title;root.append(head);
+      for(const [location,label] of paths){
+        const b=document.createElement('button');
+        b.className='mini';b.textContent=label;b.onclick=()=>openMappedSpace(location,keep);
+        root.append(b);
+      }
+    }
+    links('space-pins','收藏位置',pins.map(p=>[p,p]),false);
+    const hits=new Map();
+    if(query)for(const i of markers)if(i.location)hits.set(i.location,(hits.get(i.location)||0)+1);
+    links('space-hits','匹配位置',[...hits].map(([p,n])=>[p,p+' · '+n+' 批']),true);
+    for(const b of document.querySelectorAll('#fridge-map .fridge-tier,#cabinet-map .fridge-tier')){
+      b.classList.toggle('search-tier',!!query && markers.some(i=>Spaces.matches(i.location,b.title)));
+    }
+    const panel=$('space-tools');
+    panel.hidden=!path||path==='其他位置';
+    if(panel.dataset.path!==path)panel.open=false;
+    panel.dataset.path=path;
+    if(panel.hidden)return;
+    const saved=pins.includes(path);
+    const here=p=>Object.hasOwn(Spaces.rooms,path)?Spaces.roomOf(p)===path:Spaces.matches(p,path);
+    const stock=rows.filter(i=>here(i.location));
+    panel.querySelector('summary').textContent=(saved?'★ ':'')+path+' · '+stock.length+' 批 · 位置管理';
+    const tools=panel.querySelector('div');tools.replaceChildren();
+    function button(label,fn){
+      const b=document.createElement('button');b.className='mini';b.textContent=label;
+      b.onclick=async()=>{
+        b.disabled=true;
+        try{await fn();}catch(err){toast(err.message);}finally{b.disabled=false;}
+      };
+      tools.append(b);
+    }
+    button(saved?'取消位置收藏':'☆ 收藏位置',async()=>{
+      const next=saved?pins.filter(p=>p!==path):[path,...pins];
+      await saveSetting('personal',{...personal,spacePins:next});
+      personal.spacePins=next;
+      renderItems();
+    });
+    button('标记已整理',async()=>{
+      const ts=Date.now();
+      const event={id:'tidy-'+ts,type:'space',action:'整理',date:todayStr(),ts,path};
+      await DB.putEvent(event);
+      state.events.push(event);renderItems();toast('已记录整理日期');
+    });
+    for(const i of stock.filter(i=>KB.typeOf(i)==='收纳容器')){
+      button(KB.containerPath(i)+' · 内含 '+childrenOf(i.id).length+' 批',()=>stockDetail(i.id));
+    }
+    const records=spaceRecords();
+    const tidy=records.find(e=>e.action==='整理'&&e.path===path);
+    const audit=records.find(e=>e.action==='盘点'&&e.places.some(p=>here(p.path)));
+    const latest=audit?.places.filter(p=>here(p.path))||[];
+    const count=latest.reduce((n,p)=>n+p.checked,0);
+    panel.querySelector('p').textContent='上次整理 · '+(tidy?.date||'暂无记录')+'　最近盘点 · '+
+      (audit?audit.date+' 核对 '+count+' 批':'暂无记录');
+  }
   function jumpToSpace(value,keepSearch=false,status="",missing=false) {
     if(!value) $('back-dish').hidden=true;
     const f=state.filter;
@@ -1825,10 +1888,12 @@
     $('fridge-filter').textContent='当前范围 · 整台冰箱';
     $('fridge-help').textContent=(f.q?'搜索“'+f.q+'” · ':'')+'点层板查看批次 · 橙色临期，红色已过期';
     const markers=$('map-alert').checked?targets.filter(i=>rank(i)>=2):targets;
-    const mapped=Spaces.markMap($('home-map'),markers,f.q,statusOf);
+    renderSpaceTools(spacePath||place,stock,markers,f.q);
+    const kinds=$('map-count').value==='kind';
+    const mapped=Spaces.markMap($('home-map'),markers,f.q,statusOf,kinds);
     $('find-map').hidden=!f.q;
     $('find-map').textContent=$('map-alert').checked?'图上查找全部匹配物品':'图上查找 · '+mapped+' 批已定位';
-    $('map-caption').textContent=(f.q?'“'+f.q+'” · ':'')+'按位置计批 · 橙色临期，红色已过期'+
+    $('map-caption').textContent=(f.q?'“'+f.q+'” · ':'')+(kinds?'同名合计为一种':'按位置计批')+' · 橙色临期，红色已过期'+
       (markers.length>mapped?' · '+(markers.length-mapped)+' 批未标在图上':'');
     Spaces.shelves($('shelf-nav'),spacePath,targets,(value,missing)=>{
       unassigned=missing;
@@ -1848,7 +1913,8 @@
     $('room-links').replaceChildren(...[...rooms,...other,''].map(room=>{
       const button=document.createElement('button');
       button.setAttribute('aria-pressed',String(activeRoom===room));
-      button.textContent=room ? room+' '+targets.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room).length : '全部空间';
+      const roomItems=markers.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room);
+      button.textContent=room ? room+' '+(kinds?new Set(roomItems.map(i=>i.name.trim())).size:roomItems.length) : '全部空间';
       button.onclick=()=>jumpToSpace(room,!!room);
       return button;
     }));
@@ -3866,7 +3932,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=57';
+        script.src='./js/fflate.js?v=58';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -3967,7 +4033,7 @@
     function link(root,text,fn){
       const b=document.createElement('button');b.className='link-btn';b.textContent=text;b.onclick=fn;root.append(b);
     }
-    function open(p){panel.open=false;jumpToSpace(p);}
+    function open(p){panel.open=false;openMappedSpace(p);}
     function totals(items){
       const q=new Map();
       for(const i of items)q.set(i.unit,(q.get(i.unit)||0)+Number(i.quantity));
@@ -3979,7 +4045,21 @@
     const empty=places.filter(p=>!rows.some(i=>Spaces.matches(i.location,p)));
     const free=fold(box,'未登记库存的位置 · '+empty.length);
     free.append('仅按登记记录统计，点击位置查看或添加。');
-    for(const p of empty)link(free,p,()=>open(p));
+    for(const room of Object.keys(Spaces.rooms)){
+      const paths=empty.filter(p=>Spaces.roomOf(p)===room);
+      if(!paths.length)continue;
+      const group=fold(free,room+' · '+paths.length+' 处');
+      for(const p of paths)link(group,p,()=>open(p));
+    }
+    const records=spaceRecords();
+    const journal=fold(box,'整理与盘点记录 · '+records.length+' 次');
+    for(const e of records.slice(0,20)){
+      if(e.action==='整理')link(journal,e.date+' 整理 · '+e.path,()=>open(e.path));
+      else if(e.action==='盘点'){
+        const part=fold(journal,e.date+' 盘点 · '+e.places.length+' 处');
+        for(const p of e.places)link(part,(p.path||'未定位')+' · 核对 '+p.checked+'/'+p.total+' 批',()=>open(p.path));
+      }
+    }
     const containers=rows.filter(i=>KB.typeOf(i)==='收纳容器');
     const inside=fold(box,'收纳容器 · '+containers.length+' 个');
     for(const i of containers)link(inside,KB.containerPath(i)+' · '+childrenOf(i.id).length+' 批',()=>stockDetail(i.id));
@@ -5231,9 +5311,13 @@
       busy=true;
       prev.disabled=submit.disabled=close.disabled=true;
       try{
+        const record={id:'audit-'+updatedAt,type:'space',action:'盘点',date:todayStr(),ts:updatedAt,
+          places:route.map(p=>({path:p.address,total:p.items.length,checked:p.items.filter(it=>counts.has(it)).length})).filter(p=>p.checked)};
+        await DB.commit([...entries.map(({before,after})=>({store:'items',expect:before,put:after})),
+          {store:'events',add:record}],'盘点修正');
+        state.events.push(record);
         if(entries.length) {
-          await DB.adjustStock(entries);
-          offerAuditUndo(entries);
+          offerAuditUndo(entries,record);
           markCalDirty();
         }
         showSheet('sheet-audit',false);
@@ -5247,7 +5331,7 @@
     showSheet('sheet-audit',true);
   }
 
-  function offerAuditUndo(entries){
+  function offerAuditUndo(entries,record){
     const button=$('undo-delete');
     clearTimeout(undoTimer);
     button.hidden=false;
@@ -5255,7 +5339,9 @@
     button.onclick=async()=>{
       button.hidden=true;
       try{
-        await DB.adjustStock(entries.map(({before,after})=>({before:after,after:before})),'撤销盘点');
+        await DB.commit([...entries.map(({before,after})=>({store:'items',expect:after,put:before})),
+          {store:'events',remove:record.id,expect:record}],'撤销盘点');
+        state.events=state.events.filter(e=>e.id!==record.id);
         state.items=await DB.getAllItems();
         markCalDirty();
         showView(document.querySelector('.view.active').id.slice(5));

@@ -117,7 +117,7 @@ window.Spaces = (() => {
       (location==='冰箱-变温室' && query==='冰箱-变温室-第1层');
   }
 
-  function markMap(root,items,query,status) {
+  function markMap(root,items,query,status,kinds=false) {
     const zones=Array.from(root.querySelectorAll('button'));
     const counts=new Map(), flags=new Map();
     let mapped=0;
@@ -128,14 +128,17 @@ window.Spaces = (() => {
       if (!zone) continue;
       const flag=status(item).primary;
       if (flag==='expired' || (flag==='expiring' && !flags.has(zone))) flags.set(zone,flag);
-      counts.set(zone,(counts.get(zone)||0)+1);
+      if(kinds){
+        if(!counts.has(zone))counts.set(zone,new Set());
+        counts.get(zone).add(item.name.trim());
+      }else counts.set(zone,(counts.get(zone)||0)+1);
       mapped++;
     }
     for (const button of zones) {
-      const n=counts.get(button)||0;
+      const n=(kinds?counts.get(button)?.size:counts.get(button))||0;
       button.textContent='';
       button.classList.toggle('located',!!query && n>0);
-      button.setAttribute('aria-label',button.title+'，'+n+' 批');
+      button.setAttribute('aria-label',button.title+'，'+n+(kinds?' 种':' 批'));
       if (n) {
         const badge=document.createElement('span');
         badge.className=flags.get(button)||'';
@@ -267,7 +270,7 @@ window.Spaces = (() => {
     const totals={expired:0,expiring:0};
     for (const item of stock) {
       const {base,level}=describe(item.location);
-      const key=base==='冰箱-变温室' ? base+'-第1层' : (level?item.location:base);
+      const key=base==='冰箱-变温室' ? base+'-第1层' : (level?base+'-'+level:base);
       if (!groups.has(key)) groups.set(key,[]);
       const flag=status(item).primary;
       if (Object.hasOwn(totals,flag)) totals[flag]++;

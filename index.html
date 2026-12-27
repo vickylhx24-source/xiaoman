@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=57">
+  <link rel="stylesheet" href="./styles.css?v=58">
 </head>
 <body>
   <header class="appbar">
@@ -59,9 +59,14 @@
     <section id="view-items" class="view">
       <details class="xm-panel" id="space-map">
         <summary>我的空间 · 按房间查看</summary>
+        <div id="space-pins" class="place-links" hidden></div>
         <button type="button" class="link-btn" id="map-zoom">放大插画</button> · 点柜子查看批次
-        <label id="map-alert-label"><input id="map-alert" type="checkbox"> 只标临期和已过期</label>
+        <div class="map-options">
+          <label id="map-alert-label"><input id="map-alert" type="checkbox"> 只标临期和已过期</label>
+          <select id="map-count" aria-label="空间图计数方式"><option value="batch">按批次</option><option value="kind">按种类</option></select>
+        </div>
         <div id="map-caption"></div>
+        <div id="space-hits" class="place-links" hidden></div>
         <div class="map-scroll"><div id="home-map">        <img src="./assets/app/spaces.webp" alt="客厅、卧室、厨房、阳台及卫生间布局" loading="lazy"></div></div>
         <div id="room-links"></div>
 
@@ -88,6 +93,11 @@
       </details>
       <div id="fridge-filter" hidden></div>
       <div class="space-picker" id="space-filter"></div>
+      <details id="space-tools" class="xm-panel" hidden>
+        <summary></summary>
+        <div class="place-links"></div>
+        <p class="tip"></p>
+      </details>
       <button class="mini" hidden id="back-dish"></button>
       <div id="shelf-nav"></div>
       <div id="inside-tier" aria-label="本层在库物品" hidden></div>
@@ -244,7 +254,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v57 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v58 · 更新记录</summary>
+        <p>v58 · 收藏完整位置、搜索高亮层位、按房间查看未登记位置，记录整理和盘点日期。</p>
         <p>v57 · 物品页的空间统计、最近变动和图鉴借还合并为一行快捷入口。</p>
         <p>v56 · 连续录入、Excel 逐批更新、快照核验、列表位置记忆和长页返回顶部。</p>
         <p>v55 · 收藏菜谱可下拉选择分类，与横滑栏同步。</p>
@@ -642,12 +653,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=57"></script>
-  <script src="./js/db.js?v=57"></script>
-  <script src="./js/recipes.js?v=57"></script>
-  <script src="./js/nutrition.js?v=57"></script>
-  <script src="./js/spaces.js?v=57"></script>
-  <script src="./js/stockbook.js?v=57"></script>
-  <script src="./js/app.js?v=57"></script>
+  <script src="./js/knowledge.js?v=58"></script>
+  <script src="./js/db.js?v=58"></script>
+  <script src="./js/recipes.js?v=58"></script>
+  <script src="./js/nutrition.js?v=58"></script>
+  <script src="./js/spaces.js?v=58"></script>
+  <script src="./js/stockbook.js?v=58"></script>
+  <script src="./js/app.js?v=58"></script>
 </body>
 </html>

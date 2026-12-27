@@ -300,6 +300,51 @@ async function test(){
  await library.click('#check-storage');
  await library.waitForFunction(()=>document.querySelector('#storage-report').textContent.includes('核验通过'));
  await longCtx.close();
+ // Space tools use an isolated store, including one nested fridge container.
+ const spacesCtx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const room=await spacesCtx.newPage();
+ room.setDefaultTimeout(6000);
+ await room.goto(p.url());
+ await room.waitForSelector('#home-plan button');
+ const shelf='冰箱-冷藏室-第2层',nested=shelf+'-白盒';
+ await room.evaluate(async({shelf,nested})=>{
+   await DB.commit([
+     {store:'items',add:{id:'bin',name:'白盒',itemType:'收纳容器',category:'收纳用品',location:shelf,quantity:1,unit:'件'}},
+     {store:'items',add:{id:'food',name:'蓝莓',category:'水果',location:nested,quantity:1,unit:'盒',containerId:'bin'}}
+   ]);
+ },{shelf,nested});
+ await room.reload();
+ const itemsTab=()=>room.click('.nav-btn[data-view=items]');
+ await itemsTab();
+ await room.fill('#search-q','蓝莓');
+ await room.click('#find-map');
+ assert.match(await room.innerText('#space-hits'),/冰箱-冷藏室-第2层-白盒/);
+ await room.click('#space-hits button');
+ assert.equal(await room.getAttribute('#fridge-map .search-tier','title'),shelf);
+ await room.click('#fridge-map .search-tier');
+ await room.fill('#search-q','');
+ await room.click('#space-tools summary');
+ assert.match(await room.innerText('#space-tools'),/白盒 · 内含 1 批/);
+ await room.click('#space-tools button:has-text("收藏位置")');
+ await room.click('#space-tools button:has-text("标记已整理")');
+ await room.waitForFunction(()=>/上次整理 · \d/.test(document.querySelector('#space-tools p').textContent));
+ await room.reload();
+ await itemsTab();
+ await room.click('#space-map summary');
+ await room.selectOption('#map-count','kind');
+ assert.equal(await room.getAttribute('#home-map [title="冰箱-冷藏室"]','aria-label'),'冰箱-冷藏室，2 种');
+ await room.click('#space-pins button');
+ assert.equal(await room.inputValue('#space-filter select:last-child'),'第2层');
+ await room.click('#space-tools summary');
+ await room.screenshot({path:path.join(root,'previews','space-tools.png')});
+ await room.click('#audit-start');
+ await room.click('#audit-rows .audit-row:first-child button');
+ await room.click('#audit-submit');
+ await room.click('#audit-submit');
+ await room.waitForFunction(()=>/最近盘点 · \d/.test(document.querySelector('#space-tools p').textContent));
+ await room.click('#space-tools button:has-text("取消位置收藏")');
+ await room.waitForFunction(()=>document.querySelector('#space-pins').hidden);
+ await spacesCtx.close();
 
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));

@@ -228,6 +228,23 @@ async function test(){
  await buyPage.click('#space-insight summary');
  await buyPage.waitForSelector('#space-insight summary:has-text("未登记库存")');
  assert.match(await buyPage.textContent('#space-insight'),/线上-优酷-个人账号/);
+ await buyPage.click('.nav-btn[data-view=home]');
+ for(const mode of ['文字','图片','图文']){
+   await buyPage.click('#quick-save');
+   if(mode!=='图片')await buyPage.fill('#r-paste',mode+'测试菜\n食材：鸡蛋、番茄\n步骤：炒熟');
+   if(mode!=='文字')await buyPage.setInputFiles('#r-share-files',path.join(root,'assets/items/camera.webp'));
+   await buyPage.click('#r-fetch');
+   await buyPage.waitForSelector('#r-name');
+   const name=await buyPage.inputValue('#r-name');
+   if(mode==='图片')assert.match(name,/^图片菜谱/);
+   else assert.equal(name,mode+'测试菜');
+   await buyPage.click('#recipe-edit-form [type=submit]');
+   await buyPage.waitForSelector('#sheet-recipe-edit',{state:'hidden'});
+   const recipe=await buyPage.evaluate(async name=>(await DB.getAllRecipes()).find(r=>r.name===name),name);
+   assert.equal(recipe.source,'');
+   assert.equal(recipe.images.length,mode==='文字'?0:1);
+   if(mode!=='图片')assert.deepEqual(recipe.ingredients,['鸡蛋','番茄']);
+ }
  await shoppingCtx.close();
 
  await snap('empty');

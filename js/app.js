@@ -415,7 +415,6 @@
       showSheet('sheet-recipe-link', false);
     });
     $('recipe-link-form').addEventListener('submit', onRecipeLinkSubmit);
-    $('r-extract').addEventListener('click', () => importRecipe(true));
     for (const id of ['r-link', 'r-paste']) $(id).addEventListener('input', previewShare);
     $('r-share-files').addEventListener('change', e => {
       shareFiles = Array.from(e.target.files);
@@ -2780,13 +2779,17 @@
   }
   async function importRecipe(textOnly) {
     const { url, title } = parseRecipeShare($('r-link').value);
-    const body = $('r-paste').value.trim();
+    const body = [!url && $('r-link').value.trim(),$('r-paste').value.trim()].filter(Boolean).join('\n');
     const rows = splitShares($('r-link').value);
     if (!textOnly && rows.length > 1) {
       if (body || shareFiles.length) return toast('多条链接请单独导入，正文和截图适用于单条');
       return saveShares(rows);
     }
-    if (!url && !body && !shareFiles.length) { toast('请粘贴含网址的分享文案或笔记正文'); return; }
+    if (!url && !body && !shareFiles.length) {
+      showSheet('sheet-recipe-link',false);
+      openRecipeEdit(null);
+      return;
+    }
     if (textOnly && !body) { toast('请先粘贴笔记正文'); return; }
     const version = ++linkVersion;
     const proxy = state.settings.recipeProxy;
@@ -2814,18 +2817,28 @@
         catch { message = '部分图片无法读取，请重新选择'; }
         if (version !== linkVersion) return;
       }
+      if(!images.length){
+        $('r-fetch').disabled=false;
+        $('r-link-result').textContent='图片读取失败，请重新选择图片。';
+        return;
+      }
       shareFiles = [];
       $('r-share-files').value = '';
     }
     const lines = body.split('\n');
     const first = lines[0].trim();
     const headline = first.length <= 40 && !/^(食材|用料|材料|做法|步骤|原料|配料|\d)/.test(first) &&
-      (first === title || first === data.title || matchDish({name:first}) || /^(食材|用料|材料|做法|步骤)/.test(lines[1]?.trim() || ''));
+      (first === title || first === data.title || (!url && lines.length===1 && first.length<=16 && !/[，。！？；]/.test(first)) ||
+       (first.length<=18 && !/[，。！？；]/.test(first) && matchDish({name:first})) || /^(食材|用料|材料|做法|步骤)/.test(lines[1]?.trim() || ''));
     const parsed = parseRecipeText(body ? (headline ? lines.slice(1).join('\n') : body) : data.text || '');
     showSheet('sheet-recipe-link', false);
     openRecipeEdit(null);
     const original = data.title || title || (headline ? first : '');
     $('r-name').value = conciseTitle(original);
+    if(!url && !original){
+      $('r-name').value=(body?'文字菜谱':'图片菜谱')+' · '+todayStr();
+      $('r-stage').value='待整理';
+    }
     $('r-tags').value = recipeTags([original,title,body].join(' ')).join(',');
     $('recipe-edit-form').dataset.shareTitle = title || original;
     $('r-source').value = url;
@@ -3804,7 +3817,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=53';
+        script.src='./js/fflate.js?v=54';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);

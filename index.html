@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=53">
+  <link rel="stylesheet" href="./styles.css?v=54">
 </head>
 <body>
   <header class="appbar">
@@ -201,7 +201,7 @@
       <div id="rec-seg-mine" style="display:none">
         <h2>🍽️ 全部菜谱</h2>
         <input id="rec-search" class="rec-search" type="search" placeholder="🔍 搜索菜名 / 食材 / 标签…">
-        <button id="btn-add-recipe" class="block-btn primary">＋ 新增 / 从链接保存菜谱</button>
+        <button id="btn-add-recipe" class="block-btn primary">＋ 新增菜谱</button>
         <div class="collection-filters">
         <select id="stage-filter" class="rec-search" aria-label="按状态筛选"><option value="">全部状态</option><option>待整理</option><option>想做</option><option>做过</option><option>喜欢</option><option>不再做</option></select>
         <select class="rec-search" id="cook-filter" aria-label="下厨习惯"><option value="">下厨习惯</option><option value="done">做过</option><option value="often">常做</option><option value="never">还没做</option></select>
@@ -239,7 +239,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v53 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v54 · 更新记录</summary>
+        <p>v54 · 新增菜谱支持直接放图片、写文字或图文一起保存，链接选填。</p>
         <p>v53 · 十表库存清单、照片去重、轻量快照和列表缩略图。</p>
         <p>v52 · 收藏图鉴、纪念故事、借还记录、闲置处理、套装配件和购买凭证。</p>
         <p>v51 · 首页七个模块可调整。库存可切换紧凑与插画视图，大列表分批显示。新照片自动压缩，可检查重复照片。</p>
@@ -563,19 +564,17 @@
 
   <!-- 从链接保存 -->
   <div id="sheet-recipe-link" class="sheet">
-    <div class="sheet-head"><h2>从链接保存菜谱</h2><button id="recipe-link-cancel" class="x">✕</button></div>
+    <div class="sheet-head"><h2>新增菜谱</h2><button id="recipe-link-cancel" class="x">✕</button></div>
     <form id="recipe-link-form" class="sheet-body">
-      <p class="tip">可粘贴整段分享文案。批量收藏时每行一条，先存入待整理。</p>
-      <label>分享文案或链接<textarea id="r-link" rows="4" placeholder="现发同款烧烤牛肉大揭秘！减脂也能吃得好～ https://xhslink.com/…"></textarea></label>
-      <div id="r-link-result" class="tip" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
-      <label>补充截图（选填，支持粘贴或多选）<input id="r-share-files" type="file" accept="image/*" multiple></label>
+      <p class="tip">只放图片、只写文字或图文一起都可以。也可以直接进入编辑页手写。</p>
+      <label>图片或截图（可多选、粘贴）<input id="r-share-files" type="file" accept="image/*" multiple></label>
       <div id="r-share-count" class="tip" aria-live="polite"></div>
       <button id="read-screenshot" class="link-btn" type="button">识别截图文字（本机处理）</button>
       <p class="tip" id="ocr-state" role="status"></p>
-      <button id="r-fetch" type="submit" class="block-btn primary">获取菜谱</button>
-      <hr class="sep">
-      <label>智能提取：粘贴笔记正文（自动识别食材与步骤）<textarea id="r-paste" rows="6" placeholder="把小红书笔记里的文字复制到这里…"></textarea></label>
-      <button type="button" id="r-extract" class="block-btn outline">智能拆分食材/步骤</button>
+      <label>菜谱文字（自动拆分食材和步骤）<textarea id="r-paste" rows="4" placeholder="西红柿炒鸡蛋&#10;食材：西红柿、鸡蛋&#10;做法：先炒蛋，再放西红柿。"></textarea></label>
+      <label>分享文案或链接（选填）<textarea id="r-link" rows="2" placeholder="可粘贴分享链接，批量收藏时每行一条"></textarea></label>
+      <div id="r-link-result" class="tip" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+      <div class="sheet-actions"><button id="r-fetch" type="submit" class="block-btn primary">下一步 · 编辑菜谱</button></div>
     </form>
   </div>
 
@@ -631,12 +630,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=53"></script>
-  <script src="./js/db.js?v=53"></script>
-  <script src="./js/recipes.js?v=53"></script>
-  <script src="./js/nutrition.js?v=53"></script>
-  <script src="./js/spaces.js?v=53"></script>
-  <script src="./js/stockbook.js?v=53"></script>
-  <script src="./js/app.js?v=53"></script>
+  <script src="./js/knowledge.js?v=54"></script>
+  <script src="./js/db.js?v=54"></script>
+  <script src="./js/recipes.js?v=54"></script>
+  <script src="./js/nutrition.js?v=54"></script>
+  <script src="./js/spaces.js?v=54"></script>
+  <script src="./js/stockbook.js?v=54"></script>
+  <script src="./js/app.js?v=54"></script>
 </body>
 </html>

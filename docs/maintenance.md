@@ -1,5 +1,9 @@
 # 小满维护入口
 
+## v54 · 菜谱录入
+
+首页收藏和菜谱页新增共用图文入口。单图、多图、纯文字和图文都可无链接保存。无标题时以日期命名并标为待整理，空白提交进入手写编辑。截图识别由用户主动触发。分享链接仍支持批量收藏。运行 `node scripts/test-mobile.cjs` 核对无链接保存和回读，运行 `node scripts/test-share.cjs` 核对分享解析。
+
 ## v53 · 2026-12-27
 
 - 当前带图空表在 `private/inventory/outputs/v53/小满全品类库存清单-YYYY-MM-DD.xlsx`。旧表留在上级目录。运行 `scripts/excel/build.mjs` 时同日同目录已有文件会停止，避免覆盖回填内容。

@@ -318,5 +318,9 @@ window.Spaces = (() => {
       if(count) unset.append(make(unit+'未分层 · '+count,()=>choose(base,'',true)));
     }
   }
-  return {picker,roomOf,rooms,describe,bindMap,markMap,shelves,matches,fridge,cabinet};
+  function positions(){
+    return Object.entries(rooms).flatMap(([room,units])=>Object.entries(units).flatMap(([unit,spec])=>
+      (Array.isArray(spec)?spec:spec?tiers(spec):['']).map(level=>path(room,unit,level))));
+  }
+  return {picker,roomOf,rooms,describe,bindMap,markMap,shelves,matches,fridge,cabinet,positions};
 })();

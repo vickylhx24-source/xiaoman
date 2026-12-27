@@ -199,7 +199,7 @@
       const f = $('item-form');
       const prev = lastItem(e.target.value);
       if (!f.dataset.categoryLocked) $('item-cat').value = prev?.category || KB.classifyByName(e.target.value);
-      if (!f.dataset.unitLocked) $('item-unit').value = prev?.unit || '个';
+      if (!f.dataset.unitLocked) $('item-unit').value = prev?.unit || ($('item-cat').value==='会员与权益'?'张':'个');
       suggestLocation();
       if (!state.editingId && !f.dataset.artChosen && !f.dataset.photo) {
         f.dataset.art = remembered('item', e.target.value) || '';
@@ -208,6 +208,8 @@
     });
     let gesture;
     bindStockShortcuts();
+    bindInventoryBook();
+    $('space-insight').ontoggle=renderSpaceInsight;
     $('items-list').addEventListener('touchstart',e=>{
       const t=e.touches[0];
       gesture=e.touches.length===1?{card:e.target.closest('.card'),x:t.clientX,y:t.clientY}:null;
@@ -623,6 +625,7 @@
     });
   }
   const attributeLabels={series:'系列',origin:'收藏来源',collected:'收藏日期',titleInfo:'作者或发行方',progress:'进度',validFrom:'生效日期',issuer:'签发机构',model:'型号',assetStatus:'使用状态'};
+  Object.assign(attributeLabels,{platform:'平台或商家',renewal:'续费方式'});
   function renderAttributes(category,name){
     const sel=$('item-type'),auto=KB.typeOf({category,name}),type=sel.value||auto;
     sel.options[0].textContent='自动 · '+auto;
@@ -631,7 +634,7 @@
     root.dataset.kind=kind;
     for(const input of root.querySelectorAll('[name]'))root.draft[input.name]=input.value;
     root.replaceChildren();
-    const fields={
+    const fields=category==='会员与权益'?['platform','validFrom','renewal']:{
       耐用品:['model','assetStatus'],收藏品:['series','origin','collected'],
       阅读娱乐:['titleInfo','progress'],重要资料:['issuer','validFrom']
     }[type]||[];
@@ -639,7 +642,7 @@
       const label=document.createElement('label');
       label.textContent=attributeLabels[key];
       const options=key==='progress'?(category==='书籍'?['未读','在读','已读']:['未玩','进行中','已玩']):
-        key==='assetStatus'?['在用','备用','闲置','维修中']:null;
+        key==='renewal'?['自动续费','手动续费','不续费']:key==='assetStatus'?['在用','备用','闲置','维修中']:null;
       const input=document.createElement(options?'select':'input');
       if(options)input.replaceChildren(new Option('未设置',''),...options.map(v=>new Option(v,v)));
       else input.type=['collected','validFrom'].includes(key)?'date':'text';
@@ -874,6 +877,7 @@
   function buildMemberSelect() {
     const opts = state.settings.members.map(m => `<option value="${m}">${m}</option>`).join('');
     $('item-member').innerHTML = opts;
+    $('batch-member').replaceChildren(new Option('不修改使用者',''),...state.settings.members.map(m=>new Option(m,m)));
     $('item-member').value = state.settings.member;
   }
   function buildMemberFilter() {
@@ -1451,7 +1455,13 @@
       if(type==='收纳容器'){
         const contents=childrenOf(row.id);
         line(section,'容器内 · '+contents.length+' 批');
-        for(const child of contents)action(section,child.name+' × '+child.quantity+child.unit,()=>stockDetail(child.id));
+        const grid=document.createElement('div');
+        grid.className='inside-grid';
+        section.append(grid);
+        for(const child of contents){
+          action(grid,child.name+' × '+child.quantity+child.unit,()=>stockDetail(child.id));
+          grid.lastChild.insertAdjacentHTML('afterbegin',itemThumbnail(child.name,child.category,child.art,true));
+        }
         if(row.quantity===1)action(section,'＋ 放入新物品',()=>{
           openItemSheet(null);$('item-form').dataset.locationLocked='1';setLocation(KB.containerPath(row),row.id);
         });
@@ -1575,6 +1585,7 @@
     if(!rows.length)box.textContent='暂无在库物品';
   }
   function renderItems() {
+    renderSpaceInsight();
     renderRecent();
     $('stock-brands').replaceChildren(...[...new Set(state.items.map(i=>i.brand).filter(Boolean))].map(b=>new Option(b,b)));
     const f = state.filter;
@@ -1640,6 +1651,19 @@
     else if (f.status==='sealed') list=list.filter(i=>i.quantity>0 && !i.openDate);
     else if (f.status==='finished') list=list.filter(i=>i.quantity<=0);
     list.sort((a,b)=>rank(b)-rank(a) || Number(favorite(b))-Number(favorite(a)) || (statusOf(a).expiryDays ?? Infinity)-(statusOf(b).expiryDays ?? Infinity));
+    const tier=$('inside-tier');
+    tier.replaceChildren();
+    tier.hidden=!list.length||!Spaces.describe(spacePath).level;
+    if(!tier.hidden){
+      for(const it of list){
+        const btn=document.createElement('button');
+        btn.innerHTML=itemThumbnail(it.name,it.category,it.art,true);
+        btn.append(it.name+' · '+it.quantity+it.unit);
+        btn.title=it.location;
+        btn.onclick=()=>stockDetail(it.id);
+        tier.append(btn);
+      }
+    }
     const box = $('items-list');
     const preferred=state.settings.personal.primaryAct;
     box.dataset.primary=['move','locate','buy'].includes(preferred)?preferred:'use';
@@ -1713,7 +1737,7 @@
     const photo = it.photo && !it.art ? `<img loading="lazy" class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art,true);
     if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate.slice(5))+'</span>';
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
-    const member = it.member && it.member !== '我' ? `<span class="m">· ${it.member}</span>` : '';
+    const member = it.member && it.member !== '我' ? `<span class="m">· ${escapeHtml(it.member)}</span>` : '';
     return `<div class="card pri-${s.primary}">
       <input class="batch-check" aria-label="选择批次" type="checkbox" value="${escapeHtml(it.id)}">
       <button class="stock-detail" data-act="detail" data-id="${escapeHtml(it.id)}" aria-label="查看${escapeHtml(it.name)}详情">${photo}${favorite(it)?"<b>★</b>":""}</button>
@@ -3518,6 +3542,143 @@
   }
 
   // ---------- 渲染：我的/设置 ----------
+  function bindInventoryBook(){
+    const input=$('xlsx-in'),out=$('xlsx-out'),message=$('xlsx-message'),box=$('xlsx-preview');
+    let loading;
+    function codec(){
+      if(window.fflate)return;
+      return loading||=new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='./js/fflate.js?v=50';
+        script.onload=()=>resolve();
+        script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
+        document.head.append(script);
+      });
+    }
+    out.onclick=async()=>{
+      out.disabled=true;
+      try{
+        await codec();
+        const bytes=StockBook.exportBytes(await DB.getAllItems());
+        const link=document.createElement('a');
+        link.download='小满全品类库存清单-'+todayStr()+'.xlsx';
+        link.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+        document.body.append(link);link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      }catch(err){message.textContent='导出失败 · '+err.message;}
+      finally{out.disabled=false;}
+    };
+    input.onchange=async()=>{
+      const file=input.files[0];if(!file)return;
+      input.disabled=true;input.value='';box.replaceChildren();message.textContent='正在本机核对…';
+      try{
+        if(file.size>32*1024*1024)throw Error('文件超过 32 MB');
+        await codec();
+        const lines=StockBook.read(new Uint8Array(await file.arrayBuffer()));
+        const inventory=await DB.getAllItems();
+        const rows=StockBook.plan(lines,inventory,makeItem,artById);
+        message.textContent=rows.length?'默认只勾选新增批次。已有记录不覆盖，疑似重复请逐条核对。':'没有填写库存，图库示例已跳过。';
+        if(!rows.length)return;
+        const submit=document.createElement('button'),cancel=document.createElement('button');
+        submit.className='mini';cancel.className='link-btn';cancel.textContent='取消预览';
+        cancel.onclick=()=>{box.replaceChildren();message.textContent='';};
+        const selected=()=>rows.filter(r=>r.checked);
+        function count(){
+          const n=selected().length;
+          submit.textContent='确认入库 '+n+' 批';submit.disabled=!n;
+        }
+        for(const status of ['新增','已有','疑似重复','待确认']){
+          const group=rows.filter(r=>r.status===status);
+          if(!group.length)continue;
+          const part=document.createElement('details');
+          part.className='xm-panel';
+          part.innerHTML='<summary>'+status+' · '+group.length+' 行</summary>';
+          box.append(part);
+          for(const row of group)row.checked=status==='新增';
+          part.ontoggle=()=>{
+            if(!part.open||part.childElementCount>1)return;
+            const list=document.createElement('div');
+            for(const row of group){
+              const i=row.item,label=document.createElement('label');
+              if(['新增','疑似重复'].includes(status)){
+                const c=document.createElement('input');
+                c.type='checkbox';c.checked=row.checked;
+                c.onchange=()=>{row.checked=c.checked;count();};
+                label.append(c);
+              }
+              label.append([row.source,i.name,i.category,i.location,i.quantity+i.unit,i.expiryDate,row.reason].filter(Boolean).join(' · '));
+              list.append(label);
+            }
+            part.append(list);
+          };
+        }
+        box.append(submit,cancel);count();
+        submit.onclick=async()=>{
+          const choice=selected();
+          if(!choice.length||!confirm('新增 '+choice.length+' 批，保留所有原有库存？'))return;
+          input.disabled=submit.disabled=cancel.disabled=true;
+          try{
+            const latest=await DB.getAllItems();
+            if(JSON.stringify(latest)!==JSON.stringify(inventory))throw Error('库存已变动，请重新选择文件核对');
+            const changes=choice.map(r=>({store:'items',add:r.item}));
+            KB.cascade(latest,changes);
+            await DB.commit(changes,'入库');
+            box.replaceChildren();
+            state.items=await DB.getAllItems();markCalDirty();renderItems();renderMe();
+            message.textContent='已新增 '+choice.length+' 批，其余 '+(rows.length-choice.length)+' 行未导入。';
+          }catch(e){message.textContent='请核对勾选的容器和批次 · '+e.message;count();}
+          finally{input.disabled=cancel.disabled=false;}
+        };
+      }catch(err){message.textContent='无法读取 · '+err.message;}
+      finally{input.disabled=false;}
+    };
+  }
+
+  function renderSpaceInsight(){
+    const panel=$('space-insight'),box=panel.querySelector('div');
+    box.replaceChildren();
+    if(!panel.open)return;
+    const rows=state.items.filter(i=>i.quantity>0),places=Spaces.positions();
+    function fold(root,title){
+      const part=document.createElement('details'),h=document.createElement('summary');
+      h.textContent=title;part.append(h);root.append(part);return part;
+    }
+    function link(root,text,fn){
+      const b=document.createElement('button');b.className='link-btn';b.textContent=text;b.onclick=fn;root.append(b);
+    }
+    function open(p){panel.open=false;jumpToSpace(p);}
+    function totals(items){
+      const q=new Map();
+      for(const i of items)q.set(i.unit,(q.get(i.unit)||0)+Number(i.quantity));
+      return new Set(items.map(i=>i.name)).size+' 种 · '+items.length+' 批'+(items.length?' · '+[...q].map(([u,n])=>+n.toFixed(4)+u).join('、'):'');
+    }
+    const pending=rows.filter(i=>!i.location?.trim()||i.category==='待分类'||(!Spaces.describe(i.location).level&&Spaces.describe(i.location).levels.length));
+    const todo=fold(box,'待整理 · '+pending.length+' 批');
+    for(const i of pending)link(todo,i.name+' · '+(i.location||'未填位置')+' · '+i.category,()=>openItemSheet(i.id));
+    const empty=places.filter(p=>!rows.some(i=>Spaces.matches(i.location,p)));
+    const free=fold(box,'未登记库存的位置 · '+empty.length);
+    free.append('仅按登记记录统计，点击位置查看或添加。');
+    for(const p of empty)link(free,p,()=>open(p));
+    const containers=rows.filter(i=>KB.typeOf(i)==='收纳容器');
+    const inside=fold(box,'收纳容器 · '+containers.length+' 个');
+    for(const i of containers)link(inside,KB.containerPath(i)+' · '+childrenOf(i.id).length+' 批',()=>stockDetail(i.id));
+    const moves=state.events.filter(e=>e.type==='stock'&&(e.routeTo||e.from&&e.to&&e.from!==e.to)).sort((a,b)=>b.ts-a.ts);
+    const history=fold(box,'最近移动 · '+Math.min(20,moves.length)+' 条');
+    for(const e of moves.slice(0,20)){
+      const p=document.createElement('p');p.textContent=e.date+' '+e.itemName+' · '+describeChange(e);history.append(p);
+    }
+    for(const room of [...Object.keys(Spaces.rooms),'其他位置']){
+      const batch=rows.filter(i=>(Spaces.roomOf(i.location)||'其他位置')===room);
+      const part=fold(box,room+' · '+totals(batch));
+      const groups=new Map();
+      for(const i of batch){
+        const d=Spaces.describe(i.location),p=d.unit?d.base:i.location||'';
+        if(!groups.has(p))groups.set(p,[]);
+        groups.get(p).push(i);
+      }
+      for(const [p,items] of groups)link(part,(p||'未填位置')+' · '+totals(items),()=>p?open(p):openItemSheet(items[0].id));
+    }
+  }
   async function inspectData(){
     const report=$('data-report'),clean=$('clean-temp'),check=$('inspect-data');
     if(check.disabled)return;
@@ -3529,7 +3690,7 @@
       p.textContent=text;
       report.append(p);
     };
-    const issues=new Map(),seen=new Map();
+    const issues=new Map(),seen=new Map(),similar=new Map();
     const flag=(label,item)=>{
       if(!issues.has(label))issues.set(label,new Set());
       issues.get(label).add(item);
@@ -3539,8 +3700,17 @@
         if(it.quantity==null || it.quantity==='' || !Number.isFinite(Number(it.quantity)) || it.quantity<0)flag('数量异常',it);
         if(!(it.quantity>0))continue;
         if(!String(it.location||'').trim())flag('未填位置',it);
+        if(!it.category||it.category==='待分类')flag('待分类',it);
+        if(!it.photo&&!artById.has(it.art)&&!KB.itemIllustration(it.name))flag('待补插画',it);
         if(it.art && !artById.has(it.art))flag('插画引用失效',it);
         if(it.openDate && it.expiryDate && it.openDate>it.expiryDate)flag('开封晚于到期',it);
+        const normalized=it.name.normalize('NFKC').toLowerCase().replace(/[\s·._-]/g,'');
+        const near=JSON.stringify([normalized,it.location]);
+        const prev=similar.get(near);
+        if(prev&&prev.name!==it.name){
+          flag('同位置近似名称',prev);flag('同位置近似名称',it);
+        }
+        similar.set(near,it);
         const key=JSON.stringify([placeKey(it),it.unit,it.quantity,it.member,it.location,it.purchaseDate,it.price,it.expiryDate,it.openDate,it.purchaseSource]);
         if(seen.has(key)){
           flag('疑似重复',seen.get(key));
@@ -4726,12 +4896,18 @@
       await removeRecords('items',ids);
     } else {
       const loc = $('batch-location').value.trim(), cat = $('batch-category').value;
-      if (!loc && !cat) return toast('请填写位置或选择分类');
+      const extra={};
+      for(const [key,id] of [['brand','batch-brand'],['purchaseSource','batch-source'],['member','batch-member']]){
+        const value=$(id).value.trim();
+        if(value)extra[key]=value;
+      }
+      if (!loc && !cat && !Object.keys(extra).length) return toast('请填写要修改的内容');
       try{
         await DB.commit(state.items.filter(it=>ids.includes(it.id)).map(it=>({store:'items',expect:it,put:{
-          ...it,...(loc&&!ids.includes(it.containerId)?{location:loc,containerId:''}:{}),category:cat || it.category,updatedAt:Date.now()}})));
+          ...it,...extra,...(loc&&!ids.includes(it.containerId)?{location:loc,containerId:''}:{}),category:cat || it.category,updatedAt:Date.now()}})));
       }catch(err){return toast(err.message);}
       $('batch-location').value = $('batch-category').value = '';
+      $('batch-brand').value=$('batch-source').value=$('batch-member').value='';
     }
     state.items = await DB.getAllItems(); markCalDirty(); renderItems();
   }

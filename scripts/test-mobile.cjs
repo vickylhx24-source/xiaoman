@@ -201,6 +201,26 @@ async function test(){
  await buyPage.click('#clean-temp');
  await buyPage.waitForFunction(async()=>!(await caches.match('./ocr/test.js')));
  assert(await buyPage.evaluate(async()=>!!(await caches.match('./assets/items/test.webp'))));
+ await buyPage.click('#stock-book summary');
+ const [stockDownload]=await Promise.all([buyPage.waitForEvent('download'),buyPage.click('#xlsx-out')]);
+ assert.match(stockDownload.suggestedFilename(),/小满全品类库存清单.*xlsx/);
+ const demo=await buyPage.evaluate(()=>Array.from(StockBook.exportBytes([
+   {id:'vip-test',name:'优酷会员卡',quantity:1,unit:'张',category:'会员与权益',member:'我',location:'线上-优酷-个人账号',expiryDate:'2030-01-01'}
+ ])));
+ const upload=()=>buyPage.setInputFiles('#xlsx-in',{name:'demo.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(demo)});
+ await upload();
+ await buyPage.waitForSelector('#xlsx-preview button:has-text("确认入库 1 批")');
+ assert(!await buyPage.evaluate(async()=>(await DB.getAllItems()).some(i=>i.id==='vip-test')));
+ buyPage.once('dialog',d=>d.accept());
+ await buyPage.click('#xlsx-preview button:has-text("确认入库")');
+ await buyPage.waitForFunction(()=>document.querySelector('#xlsx-message').textContent.includes('已新增 1'));
+ await upload();
+ await buyPage.waitForSelector('#xlsx-preview summary:has-text("已有")');
+ assert(await buyPage.isDisabled('#xlsx-preview .mini'));
+ await buyPage.click('[data-view=items]');
+ await buyPage.click('#space-insight summary');
+ await buyPage.waitForSelector('#space-insight summary:has-text("未登记库存")');
+ assert.match(await buyPage.textContent('#space-insight'),/线上-优酷-个人账号/);
  await shoppingCtx.close();
 
  await snap('empty');
@@ -637,6 +657,11 @@ async function test(){
  await split.waitFor();
  assert(await mobile.locator('#fridge-map [title="冰箱-冷藏室-第2层"] .tier-art .thumb').count());
  assert.match(await mobile.locator('#shelf-nav div button:nth-child(3)').textContent(),/第2层 · 1/);
+ await mobile.tap('#shelf-nav div button:nth-child(3)');
+ await mobile.tap('#inside-tier button:has-text("鸡蛋")');
+ assert.match(await mobile.textContent('#distribution'),/冰箱-冷藏室-第2层/);
+ await mobile.click('#distribution form button');
+ await mobile.tap('#shelf-nav div button:first-child');
  const eggs=await mobile.evaluate(async()=> (await DB.getAllItems()).filter(i=>i.name==='鸡蛋'));
  assert.equal(eggs.length,2);
  assert.equal(eggs.find(i=>i.quantity===8).openDate,'');

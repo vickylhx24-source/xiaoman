@@ -212,7 +212,9 @@ async function run() {
   el('custom-name').value='家电'; el('custom-location').value='客厅';
   await el('custom-save').onclick();
   a.showView('items'); el('batch-all').click(); el('batch-category').value='家电';
+  el('batch-brand').value='示例品牌';el('batch-source').value='超市';
   await a.changeBatch(false);
+  assert(a.state.items.every(i=>i.brand==='示例品牌'&&i.purchaseSource==='超市'));
   assert(a.state.items.every(i=>i.category==='家电'));
   await a.removeRecords('items',[items[0].id]); await el('undo-delete').onclick();
   assert.equal(a.state.items.length,3);

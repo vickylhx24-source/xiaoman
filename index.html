@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=49">
+  <link rel="stylesheet" href="./styles.css?v=50">
 </head>
 <body>
   <header class="appbar">
@@ -89,6 +89,8 @@
       <div class="space-picker" id="space-filter"></div>
       <button class="mini" hidden id="back-dish"></button>
       <div id="shelf-nav"></div>
+      <div id="inside-tier" aria-label="本层在库物品" hidden></div>
+      <details id="space-insight" class="xm-panel"><summary>空间统计与待整理</summary><div></div></details>
       <details id="recent-stock" class="xm-panel"><summary>最近变动与收藏</summary><div></div></details>
       <button type="button" id="find-map" hidden></button>
       <div class="filters">
@@ -103,6 +105,9 @@
         <button id="batch-all" class="link-btn">全选当前列表</button>
         <input id="batch-location" list="loc-list" placeholder="新位置（选填）">
         <select id="batch-category"></select>
+        <input id="batch-brand" placeholder="品牌（留空保留）" list="stock-brands" maxlength="60">
+        <input id="batch-source" placeholder="采购来源（留空保留）" list="sources" maxlength="80">
+        <select id="batch-member" aria-label="批量修改使用者"></select>
         <button id="batch-update" class="link-btn">应用修改</button>
         <button id="batch-delete" class="link-btn">删除选中</button>
       </details>
@@ -263,6 +268,12 @@
           <button id="custom-save" class="link-btn">添加</button>
           <div id="custom-list" class="tip"></div>
         </details>
+        <details class="xm-panel" id="stock-book"><summary>Excel 库存清单</summary>
+          <p class="tip">导出在库批次和分类补录表。插画用编号保存，照片和其他应用数据请另存 JSON。</p>
+          <button class="mini" id="xlsx-out">导出库存 Excel</button>
+          <label>选择小满清单预览<input type="file" accept=".xlsx" id="xlsx-in"></label>
+          <p id="xlsx-message" role="status"></p><div id="xlsx-preview"></div>
+        </details>
         <details class="xm-panel" id="data-check"><summary>数据检查与存储空间</summary>
           <p class="tip">检查结果仅供核对。自定义位置会保留，疑似重复的批次不会自动合并。</p>
           <button id="inspect-data" class="mini">重新检查</button>
@@ -289,7 +300,7 @@
         <p class="tip" id="backup-date"></p>
         <button class="block-btn" id="rollback-import" hidden>恢复导入前的数据</button>
         <button id="backup-as" class="block-btn" hidden>另存备份到本地或网盘同步目录</button>
-        <button id="export-table" class="block-btn">导出 Excel 表格（XML）</button>
+        <button id="export-table" class="block-btn">导出统计报表（XML）</button>
         <button id="btn-export" class="block-btn">⬇️ 导出备份(JSON)</button>
         <label class="block-btn outline">⬆️ 导入备份
           <input id="file-import" type="file" accept="application/json" hidden></label>
@@ -588,11 +599,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=49"></script>
-  <script src="./js/db.js?v=49"></script>
-  <script src="./js/recipes.js?v=49"></script>
-  <script src="./js/nutrition.js?v=49"></script>
-  <script src="./js/spaces.js?v=49"></script>
-  <script src="./js/app.js?v=49"></script>
+  <script src="./js/knowledge.js?v=50"></script>
+  <script src="./js/db.js?v=50"></script>
+  <script src="./js/recipes.js?v=50"></script>
+  <script src="./js/nutrition.js?v=50"></script>
+  <script src="./js/spaces.js?v=50"></script>
+  <script src="./js/stockbook.js?v=50"></script>
+  <script src="./js/app.js?v=50"></script>
 </body>
 </html>

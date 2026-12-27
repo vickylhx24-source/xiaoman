@@ -20,8 +20,9 @@ const artPath = art => art.recipeSheet ? './assets/recipes/dish-'+art.recipeShee
 const { KB, ui } = context.window;
 assert.equal(KB.groups.length,8);
 assert.equal(KB.groups.at(-1),'其他');
-assert.equal(KB.categories.length,37);
-assert.equal(new Set(KB.categories.map(c=>c.id)).size,37);
+assert.equal(KB.categories.length,38);
+assert.equal(KB.classifyByName('优酷会员卡'),'会员与权益');
+assert.equal(new Set(KB.categories.map(c=>c.id)).size,38);
 for(const [name,id] of Object.entries({
   冰箱贴:'收藏纪念',书籍:'书籍',笔记本:'文具本册',笔记本电脑:'数码设备',小摆件:'装饰摆件',
   收纳盒:'收纳用品',剧本杀:'桌游娱乐',卷纸:'纸品卫生',便利贴:'文具本册',冷冻鸡胸肉:'肉禽',

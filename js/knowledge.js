@@ -230,7 +230,7 @@ window.KB = (function () {
     学习办公:'书籍📚 文具本册📓 证件资料📄 办公用品📎',
     兴趣收藏:'收藏纪念🎁 装饰摆件🧸 桌游娱乐🎲 手工创作🎨 运动户外🏸',
     数码电器:'数码设备📱 电子配件🔌 家用电器🔋 摄影器材📷',
-    其他:'待分类❔ 其他物品📦'
+    其他:'会员与权益🎫 待分类❔ 其他物品📦'
   };
   const groups=Object.keys(layouts);
   const legacyIds={
@@ -273,8 +273,10 @@ window.KB = (function () {
   const fresh=n=>/菇|菌/.test(n)?'蔬菜菌菇':/豆腐|千张|腐竹|豆干|豆皮|豆制品|豆浆粉/.test(n)?'蛋奶豆制品':
     /鱼|虾|蟹(?!味菇)|蛤|贝|牡蛎|鲍|章鱼|海参|海鲜|水产|生蚝/.test(n)?'水产海鲜':
     /肉|猪|牛(?!蒡)|羊(?!肚菌)|鸡(?!毛菜|腿菇|枞)|鸭|鹅|排骨|里脊|培根|香肠|火腿|鹌鹑|腊肠/.test(n)?'肉禽':'蔬菜菌菇';
+  const membership=/会员|权益卡|充值卡|礼品卡|储值卡|次卡|月卡|季卡|年卡|订阅|^(优酷|爱奇艺|腾讯视频|芒果TV).*VIP/i;
   function classifyByName(name){
     const n=String(name||'').replace(/\s+/g,'');
+    if(membership.test(n))return '会员与权益';
     const old=legacyClassify(n);
     const art=itemIllustration(n);
     if(art?.sheet==='leisure') return art.category;
@@ -330,6 +332,7 @@ window.KB = (function () {
   }
   function itemIllustration(name) {
     const text = (name || '').toLowerCase().replace(/\s+/g, '');
+    if(membership.test(text))return exactArt.get('合同');
     if (!text) return null;
     if (/笔记本电脑|笔电/.test(text)) return exactArt.get('笔记本电脑');
     if (/相机.*电池.*充电/.test(text)) return exactArt.get('相机充电器');
@@ -403,7 +406,7 @@ window.KB = (function () {
     if(cat==='收纳用品'&&/盒|筐|箱|袋|篮|柜|罐|桶|包/.test(it.name))return '收纳容器';
     if(['收藏纪念','装饰摆件'].includes(cat))return '收藏品';
     if(['书籍','桌游娱乐'].includes(cat))return '阅读娱乐';
-    if(cat==='证件资料')return '重要资料';
+    if(cat==='证件资料'||cat==='会员与权益')return '重要资料';
     if(['数码电器','衣物家纺','学习办公','兴趣收藏'].includes(groupOf(cat))||
         ['收纳用品','五金工具','厨具餐具','家居用品'].includes(cat)||
         /电动牙刷$|吹风机|卷尺|体温计|指甲剪|水杯|脸盆|扫把|拖把/.test(it.name))return '耐用品';

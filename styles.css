@@ -811,5 +811,17 @@ button.dish-location,.other-stock summary{cursor:pointer}
 #xlsx-preview label{display:block;overflow-wrap:anywhere;padding:10px 0;line-height:1.65;border-bottom:1px solid var(--line)}
 #xlsx-preview input[type=checkbox]{width:18px;height:18px;accent-color:var(--primary);vertical-align:middle;margin-right:8px}
 #item-next{white-space:nowrap}
+.stock-links{position:relative;padding-top:44px;margin:8px 0;background:var(--card);border:1px solid var(--line);border-radius:14px;container-type:inline-size}
+.stock-links>details.xm-panel{position:static;margin:0;padding:0;border:none;background:none;box-shadow:none}
+.stock-links>details>summary{position:absolute;top:0;left:0;width:44%;height:44px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0;font-size:13px;line-height:1.2;list-style:none;white-space:nowrap;border-radius:12px}
+.stock-links>details>summary::-webkit-details-marker{display:none}
+.stock-links>details:nth-child(2)>summary{left:44%;width:28%}
+.stock-links>details:nth-child(3)>summary{left:72%;width:28%}
+.stock-links>details>summary svg{width:17px;height:17px;fill:none;stroke:var(--primary);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.stock-links>details:first-child>summary{color:var(--primary)}
+.stock-links>details[open]>summary{background:var(--primary);color:white}
+.stock-links>details[open]>summary svg{stroke:currentColor}
+.stock-links>details.xm-panel[open]{padding:10px 12px}
+@container(max-width:313px){.stock-links>details>summary{font-size:12px}.stock-links>details>summary svg{display:none}}
 .filters select,.collection-filters select,#batch-tools select,#batch-tools input{min-height:38px;border-radius:10px;min-width:0}
 #batch-tools input,#batch-tools select{width:100%;margin:4px 0;padding:8px}

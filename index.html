@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=56">
+  <link rel="stylesheet" href="./styles.css?v=57">
 </head>
 <body>
   <header class="appbar">
@@ -91,12 +91,14 @@
       <button class="mini" hidden id="back-dish"></button>
       <div id="shelf-nav"></div>
       <div id="inside-tier" aria-label="本层在库物品" hidden></div>
-      <details id="space-insight" class="xm-panel"><summary>空间统计与待整理</summary><div></div></details>
-      <details id="recent-stock" class="xm-panel"><summary>最近变动与收藏</summary><div></div></details>
-      <details id="assets-panel" class="xm-panel"><summary>收藏图鉴与借还</summary>
+      <div class="stock-links">
+      <details name="stock-links" id="space-insight" class="xm-panel"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/></svg>空间统计与待整理</summary><div></div></details>
+      <details name="stock-links" id="recent-stock" class="xm-panel"><summary aria-label="最近变动与收藏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>最近变动</summary><div></div></details>
+      <details name="stock-links" id="assets-panel" class="xm-panel"><summary aria-label="收藏图鉴与借还"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>图鉴借还</summary>
         <select id="assets-filter" aria-label="查看资产"><option>收藏图鉴</option><option>借出中</option><option>借还历史</option><option>待处理</option><option>套装配件</option><option>购买凭证</option></select>
         <p id="assets-total" class="tip"></p><div id="assets-grid"></div>
       </details>
+      </div>
       <button type="button" id="find-map" hidden></button>
       <div class="filters">
         <select aria-label="分类" id="filter-cat"></select>
@@ -242,7 +244,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v56 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v57 · 更新记录</summary>
+        <p>v57 · 物品页的空间统计、最近变动和图鉴借还合并为一行快捷入口。</p>
         <p>v56 · 连续录入、Excel 逐批更新、快照核验、列表位置记忆和长页返回顶部。</p>
         <p>v55 · 收藏菜谱可下拉选择分类，与横滑栏同步。</p>
         <p>v54 · 新增菜谱支持直接放图片、写文字或图文一起保存，链接选填。</p>
@@ -639,12 +642,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=56"></script>
-  <script src="./js/db.js?v=56"></script>
-  <script src="./js/recipes.js?v=56"></script>
-  <script src="./js/nutrition.js?v=56"></script>
-  <script src="./js/spaces.js?v=56"></script>
-  <script src="./js/stockbook.js?v=56"></script>
-  <script src="./js/app.js?v=56"></script>
+  <script src="./js/knowledge.js?v=57"></script>
+  <script src="./js/db.js?v=57"></script>
+  <script src="./js/recipes.js?v=57"></script>
+  <script src="./js/nutrition.js?v=57"></script>
+  <script src="./js/spaces.js?v=57"></script>
+  <script src="./js/stockbook.js?v=57"></script>
+  <script src="./js/app.js?v=57"></script>
 </body>
 </html>

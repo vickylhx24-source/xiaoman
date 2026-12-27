@@ -29,6 +29,13 @@ async function test(){
  buyPage.setDefaultTimeout(5000);
  await buyPage.goto(p.url());
  await buyPage.waitForSelector('#home-plan button');
+ assert.deepEqual(await buyPage.evaluate(async()=>{
+   const c=document.createElement('canvas');c.width=800;c.height=400;
+   c.getContext('2d').fillRect(0,0,800,400);
+   const src=c.toDataURL(),first=await DB.thumbnail(src),again=await DB.thumbnail(src);
+   const img=new Image();img.src=again;await img.decode();
+   return [img.width,img.height,first===again,again.length<src.length];
+ }),[144,72,true,true]);
  await buyPage.evaluate(async()=>{
    const old=Date.now()-40*86400000;
    for(const i of [1,2,3]) await DB.putItem({id:'milk'+i,name:'鲜奶',quantity:1,unit:'盒',category:'蛋奶',

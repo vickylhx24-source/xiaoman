@@ -1,8 +1,99 @@
 /* IndexedDB 数据层：物品 / 待购清单 / 设置 / 事件(浪费统计) */
 window.DB = (function () {
   const DB_NAME = 'item-keeper';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const S = { items: 'items', shopping: 'shopping', settings: 'settings', events: 'events', recipes: 'recipes', nutrition: 'nutrition' };
+
+  function mediaKey(data){
+    let a=2166136261,b=5381;
+    for(let i=0;i<data.length;i++){
+      const c=data.charCodeAt(i);
+      a=Math.imul(a^c,16777619);b=Math.imul(b,33)^c;
+    }
+    return [data.length,a,b].join(':');
+  }
+  function walk(v,visit){
+    if(!v||typeof v!=='object'||v instanceof Date||typeof v.__xmPhoto==='string')return visit(v);
+    if(Array.isArray(v))return v.map(x=>walk(x,visit));
+    return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,walk(x,visit)]));
+  }
+  // Compare actual bytes on key reuse. Abort the entire write on collision.
+  function encoder(tx){
+    const media=tx.objectStore('media'),seen=new Map();
+    return row=>walk(row,x=>{
+      if(typeof x!=='string'||!/^data:image\/[^,]+;base64,/i.test(x))return x;
+      const id=mediaKey(x);
+      if(seen.has(id)){
+        if(seen.get(id)!==x)tx.abort();
+      }else{
+        seen.set(id,x);
+        const req=media.get(id);
+        req.onsuccess=()=>{
+          if(req.result===undefined)media.put(x,id);
+          else if(req.result!==x)tx.abort();
+        };
+      }
+      return {__xmPhoto:id};
+    });
+  }
+  async function load(name,key){
+    const db=await open(),tx=db.transaction([name,'media']),s=tx.objectStore(name);
+    const req=key===undefined?s.getAll():s.get(key),media=tx.objectStore('media');
+    return new Promise((resolve,reject)=>{
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const refs=new Map();
+        walk(req.result,x=>{
+          if(x?.__xmPhoto&&!refs.has(x.__xmPhoto))refs.set(x.__xmPhoto,done(media.get(x.__xmPhoto)));
+        });
+        Promise.all([...refs].map(async ([id,p])=>{
+          const data=await p;
+          if(!data)throw Error('图片缺失，未能完整读取');
+          refs.set(id,data);
+        })).then(()=>resolve(refs.size?walk(req.result,x=>x?.__xmPhoto?refs.get(x.__xmPhoto):x):req.result),reject);
+      };
+    });
+  }
+  async function reclaim(){
+    const db=await open(),names=[...Object.values(S),'snapshots'];
+    const tx=db.transaction([...names,'media','thumbs'],'readwrite'),used=new Set();
+    let remaining=names.length;
+    for(const name of names){
+      const scan=tx.objectStore(name).openCursor();
+      scan.onsuccess=()=>{
+        const c=scan.result;
+        if(c){walk(c.value,x=>{if(x?.__xmPhoto)used.add(x.__xmPhoto);});c.continue();}
+        else if(!--remaining){
+          for(const table of ['media','thumbs']){
+            const target=tx.objectStore(table),keys=target.openKeyCursor();
+            keys.onsuccess=()=>{
+              const k=keys.result;
+              if(k){if(!used.has(k.key))target.delete(k.key);k.continue();}
+            };
+          }
+        }
+      };
+    }
+  }
+  async function thumbnail(data){
+    if(!data.startsWith('data:image/'))return data;
+    const db=await open(),id=mediaKey(data);
+    const cached=await done(db.transaction('thumbs').objectStore('thumbs').get(id));
+    if(cached)return cached;
+    const image=new Image();
+    image.src=data;
+    await image.decode();
+    const ratio=144/Math.max(image.width,image.height);
+    if(ratio>=1)return data;
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.width*ratio));
+    canvas.height=Math.max(1,Math.round(image.height*ratio));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    const small=canvas.toDataURL('image/webp',0.75);
+    if(small.length>=data.length)return data;
+    db.transaction('thumbs','readwrite').objectStore('thumbs').put(small,id);
+    return small;
+  }
 
   let _db = null;
   function open() {
@@ -33,6 +124,18 @@ window.DB = (function () {
           const s = db.createObjectStore(S.nutrition, { keyPath: 'id' });
           s.createIndex('date', 'date');
         }
+        db.createObjectStore('media');
+        db.createObjectStore('thumbs');
+        const tx=req.transaction,encode=encoder(tx);
+        for(const name of [...Object.values(S),'snapshots']){
+          const scan=tx.objectStore(name).openCursor();
+          scan.onsuccess=()=>{
+            const c=scan.result;
+            if(!c)return;
+            if(JSON.stringify(c.value).includes('data:image/'))c.update(encode(c.value));
+            c.continue();
+          };
+        }
       };
       req.onsuccess = (e) => { _db = e.target.result; _db.onversionchange=()=>{_db.close();_db=null;}; resolve(_db); };
       req.onerror = (e) => reject(e.target.error);
@@ -46,46 +149,50 @@ window.DB = (function () {
   function done(req) { return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); }); }
 
   // ---- items ----
-  function putItem(it) { return store(S.items, 'readwrite').then(s => done(s.put(it))); }
+  function putItem(it) { return commit([{store:'items',put:it}],false); }
   function getAllItems() {
-    return store(S.items, 'readonly').then(s => done(s.getAll())).then(arr =>
+    return load(S.items).then(arr =>
       (arr || []).map(window.KB.normalize).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
   }
   function deleteItem(id) { return store(S.items, 'readwrite').then(s => done(s.delete(id))); }
   function clearItems() { return store(S.items, 'readwrite').then(s => done(s.clear())); }
 
   // ---- shopping ----
-  function putShopping(it) { return store(S.shopping, 'readwrite').then(s => done(s.put(it))); }
-  function getAllShopping() { return store(S.shopping, 'readonly').then(s => done(s.getAll())); }
+  function putShopping(it) { return commit([{store:'shopping',put:it}],false); }
+  function getAllShopping() { return load(S.shopping); }
   function deleteShopping(id) { return store(S.shopping, 'readwrite').then(s => done(s.delete(id))); }
   function clearShopping() { return store(S.shopping, 'readwrite').then(s => done(s.clear())); }
 
   // ---- settings ----
-  function putSetting(key, value) { return store(S.settings, 'readwrite').then(s => done(s.put({ key, value }))); }
+  function putSetting(key, value) { return commit([{store:'settings',put:{ key, value }}],false); }
+  async function hasSetting(key){
+    const db=await open();
+    return !!(await done(db.transaction('settings').objectStore('settings').count(key)));
+  }
   function getSetting(key) {
-    return store(S.settings, 'readonly').then(s => done(s.get(key)))
+    return load(S.settings,key)
       .then(r => (r ? r.value : undefined));
   }
 
   // ---- events (浪费/消耗记录，用于统计) ----
-  function putEvent(ev) { return store(S.events, 'readwrite').then(s => done(s.put(ev))); }
-  function getAllEvents() { return store(S.events, 'readonly').then(s => done(s.getAll())); }
+  function putEvent(ev) { return commit([{store:'events',put:ev}],false); }
+  function getAllEvents() { return load(S.events); }
   function clearEvents() { return store(S.events, 'readwrite').then(s => done(s.clear())); }
 
   // ---- recipes（菜谱收藏：图片以 base64 存于 IndexedDB，本机离线可用）----
-  function putRecipe(r) { return store(S.recipes, 'readwrite').then(s => done(s.put(r))); }
+  function putRecipe(r) { return commit([{store:'recipes',put:r}],false); }
   function getAllRecipes() {
-    return store(S.recipes, 'readonly').then(s => done(s.getAll()))
+    return load(S.recipes)
       .then(arr => (arr || []).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
   }
-  function getRecipe(id) { return store(S.recipes, 'readonly').then(s => done(s.get(id))); }
+  function getRecipe(id) { return load(S.recipes,id); }
   function deleteRecipe(id) { return store(S.recipes, 'readwrite').then(s => done(s.delete(id))); }
   function clearRecipes() { return store(S.recipes, 'readwrite').then(s => done(s.clear())); }
 
   // ---- nutrition（饮食记录）----
-  function putNutrition(r) { return store(S.nutrition, 'readwrite').then(s => done(s.put(r))); }
+  function putNutrition(r) { return commit([{store:'nutrition',put:r}],false); }
   function getAllNutrition() {
-    return store(S.nutrition, 'readonly').then(s => done(s.getAll()))
+    return load(S.nutrition)
       .then(arr => (arr || []).sort((a, b) => (b.ts || 0) - (a.ts || 0)));
   }
   function deleteNutrition(id) { return store(S.nutrition, 'readwrite').then(s => done(s.delete(id))); }
@@ -98,7 +205,8 @@ window.DB = (function () {
     const log=action!==false && stores.has(S.items) && !changes.some(c=>c.clear);
     if(log) stores.add(S.events);
     return new Promise((resolve,reject)=>{
-      const tx=db.transaction([...stores],'readwrite'),events=[];
+      const tx=db.transaction([...stores,'media'],'readwrite'),events=[];
+      changes=encoder(tx)(changes);
       let conflict=false;
       tx.oncomplete=()=>{resolve();DB.onchange?.(events);};
       tx.onabort=()=>reject(new Error(conflict?'库存已变动，请刷新后重试':'写入失败'));
@@ -171,7 +279,8 @@ window.DB = (function () {
     const db=await open(), names=Object.values(S);
     return new Promise((resolve,reject)=>{
       const tx=db.transaction([...names,'snapshots'],'readwrite'), dest=tx.objectStore('snapshots');
-      tx.oncomplete=()=>resolve();
+      let prune=false;
+      tx.oncomplete=()=>{resolve();if(prune)reclaim().catch(()=>{});};
       tx.onabort=()=>reject(new Error('快照操作失败'));
       const range=k=>IDBKeyRange.bound([k],[k,[]]);
       if(restore){
@@ -202,7 +311,7 @@ window.DB = (function () {
             dest.put(meta,'meta:'+key);
             const list=dest.getAll(IDBKeyRange.bound('meta:', 'meta:~'));
             list.onsuccess=()=>list.result.filter(x=>x.key!=='undo').sort((a,b)=>b.ts-a.ts).slice(3).forEach(x=>{
-              dest.delete(range(x.key));dest.delete('meta:'+x.key);
+              prune=true;dest.delete(range(x.key));dest.delete('meta:'+x.key);
             });
           }
         };
@@ -210,7 +319,7 @@ window.DB = (function () {
     });
   }
 
-  return { snapshots, snapshot, adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
+  return { hasSetting, thumbnail, snapshots, snapshot, adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
     putShopping, getAllShopping, deleteShopping, clearShopping,
     putSetting, getSetting, putEvent, getAllEvents, clearEvents,
     putRecipe, getAllRecipes, getRecipe, deleteRecipe, clearRecipes,

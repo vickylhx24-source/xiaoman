@@ -13,12 +13,19 @@ const items=[
  make({name:'书籍',category:'书籍',unit:'本',location:'卧室-储物架-第3层-白盒-袋子',containerId:'id2',note:'A&B <书>'}),
  make({name:'优酷会员卡',category:'会员与权益',unit:'张',location:'线上-优酷-个人账号',expiryDate:'2028-01-01',attributes:{platform:'优酷',renewal:'手动续费'}})
 ];
+Object.assign(items[2],{attributes:{model:'A12',series:'测试',collected:'2026-12-01'},parts:[{name:'封套',present:true}],loans:[{who:'甲',start:'2026-12-10',end:'2026-12-15'}],borrower:'乙',story:'纪念'});
 const bytes=b.exportBytes(items),rows=b.read(bytes);
 assert.equal(rows.length,4);
 const plan=stock=>b.plan(rows,stock,make,new Map());
 const fresh=plan([]);
 assert(fresh.every(r=>r.status==='新增'),JSON.stringify(fresh));
 assert.equal(fresh.find(r=>r.item.id==='id3').item.containerId,'id2');
+const book=fresh.find(r=>r.item.id==='id3').item;
+assert.equal(book.attributes.model,'A12');
+assert.equal(book.story,'纪念');
+assert.equal(book.parts[0].present,true);
+assert.equal(book.loans[0].who,'甲');
+assert.equal(book.borrower,'乙');
 assert.equal(fresh.find(r=>r.item.id==='id4').item.attributes.platform,'优酷');
 assert(plan(items).every(r=>r.status==='已有'));
 const row=rows.find(r=>r.fields['实际物品名称']==='优酷会员卡');

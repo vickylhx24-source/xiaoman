@@ -1543,7 +1543,7 @@
       for(const i of rows.slice(start,start+18)){
         const b=document.createElement('button');
         if(i.photo&&!i.art){
-          const img=new Image();img.loading='lazy';img.className='thumb';img.src=i.photo;img.alt='';b.append(img);
+          const img=new Image();img.loading='lazy';img.className='thumb';lazyPhoto(img,i.photo);img.alt='';b.append(img);
         }else b.innerHTML=itemThumbnail(i.name,i.category,i.art,true);
         const note=mode==='借出中'?[i.borrower,i.returnDue,i.returnDue&&i.returnDue<todayStr()?'已逾期':''].filter(Boolean).join(' · '):
           mode==='待处理'?i.disposal||'闲置':mode==='套装配件'?partStatus(i):i.memoryCity||'';
@@ -1916,12 +1916,14 @@
       const open=group!=='其他'||expanded.has(group)||f.cat!=='全部'||f.q||spacePath;
       return '<details class="xm-panel" data-family="'+group+'" '+(open?'open':'')+'><summary>'+group+' · '+rows.reduce((sum,[,items])=>sum+items.length,0)+' 批</summary>'+rows.map(renderStockGroup).join('')+'</details>';
     }).join('');
+    bindPhotos(box);
     box.onclick=e=>{
       const next=e.target.closest('[data-page]');
       if(next){
         const fragment=document.createElement('template');
         fragment.innerHTML=pages[Number(next.dataset.page)]();
         for(const c of fragment.content.querySelectorAll('.batch-check'))c.checked=selectedIds.has(c.value);
+        bindPhotos(fragment.content);
         next.replaceWith(fragment.content);
         return;
       }
@@ -1943,6 +1945,24 @@
     };
   }
   function rank(it) { const s = statusOf(it); return { expired: 3, expiring: 2, low: 1, ok: 0 }[s.primary]; }
+  function lazyPhoto(img,data){
+    img.loading='lazy';
+    const show=()=>DB.thumbnail(data).catch(()=>data).then(src=>{img.src=src;});
+    if(!window.IntersectionObserver)return show();
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting)){observer.disconnect();show();}
+    },{rootMargin:'160px'});
+    observer.observe(img);
+  }
+  function bindPhotos(root){
+    const pending=root.querySelectorAll('img[data-photo-id]');
+    if(!pending.length)return;
+    const byId=new Map(state.items.map(i=>[i.id,i.photo]));
+    for(const img of pending){
+      const data=byId.get(img.dataset.photoId);
+      if(data)lazyPhoto(img,data);
+    }
+  }
   function cardHtml(it,hideCategory) {
     const type=KB.typeOf(it),consumable=type==='消耗品';
     const s = statusOf(it);
@@ -1962,7 +1982,7 @@
       badges+='<span class="badge gray">'+escapeHtml('折合 '+full+it.packKind+(loose?' + '+loose+it.unit:''))+'</span>';
     }
     const expLine = s.eff && it.quantity>0 && !s.expiring && !s.expired ? ' · '+escapeHtml(s.eff.slice(5))+' 到期' : '';
-    const photo = it.photo && !it.art ? `<img loading="lazy" class="thumb" src="${it.photo}" alt="">` : itemThumbnail(it.name, cat.id, it.art,true);
+    const photo = it.photo && !it.art ? `<img loading="lazy" class="thumb" data-photo-id="${escapeHtml(it.id)}" alt="">` : itemThumbnail(it.name, cat.id, it.art,true);
     if (it.finishDate) badges += '<span class="badge gray">预计用完 '+escapeHtml(it.finishDate.slice(5))+'</span>';
     const price = it.price ? `<span class="price">¥${Number(it.price).toFixed(2)}</span>` : '';
     const member = it.member && it.member !== '我' ? `<span class="m">· ${escapeHtml(it.member)}</span>` : '';
@@ -2375,7 +2395,7 @@
     const grid = $('rec-mine-grid');
     if (list.length) {
       grid.innerHTML = list.map(r => {
-        const cover = (!r.cover && r.images && r.images.length) ? `<img src="${escapeHtml(r.images[0])}" alt="">` : dishArt(r, 'rec-cover');
+        const cover = (!r.cover && r.images && r.images.length) ? `<img data-recipe-photo alt="">` : dishArt(r, 'rec-cover');
         return `<div class="rec-card" data-recipe="${r.id}">${cover}<div class="rec-card-name">${escapeHtml(r.name)}</div><div class="rec-card-cat">${escapeHtml(groupLabel(recipeGroup(r)))} · ${cookHabit(r)}${r.rating?' · ★'+Number(r.rating):''}${r.level?' · '+escapeHtml(r.level):''}</div></div>`;
       }).join('');
       // 历史收藏的外链可能过期，封面加载失败时也使用菜品插画。
@@ -2383,7 +2403,10 @@
         const image = card.querySelector('img');
         if (!image) return;
         const fallback = () => { image.outerHTML = dishArt(list[i], 'rec-cover'); };
-        if (image.complete && !image.naturalWidth) fallback();
+        if(image.hasAttribute('data-recipe-photo')){
+          image.addEventListener('error',fallback,{once:true});
+          lazyPhoto(image,list[i].images[0]);
+        }else if (image.complete && !image.naturalWidth) fallback();
         else image.addEventListener('error', fallback, { once: true });
       });
     } else grid.innerHTML = '<p class="empty">这个分类下还没有菜谱</p>';
@@ -3781,7 +3804,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=52';
+        script.src='./js/fflate.js?v=53';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -4000,7 +4023,7 @@
     if($('data-check').open)inspectData();
     layoutHome();renderHistory();listSnapshots();
     renderBackupHint();
-    DB.getSetting('beforeImport').then(data=>{$('rollback-import').hidden=!data;});
+    DB.hasSetting('beforeImport').then(data=>{$('rollback-import').hidden=!data;});
     $('set-advance').value = state.settings.advanceDays;
     renderWindows();
     $('set-theme').value = state.settings.theme;
@@ -4206,7 +4229,10 @@
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const data = JSON.parse(reader.result);
+        const data = JSON.parse(reader.result,(key,value)=>{
+          if(key==='__xmPhoto')throw Error('请使用完整 JSON 备份');
+          return value;
+        });
         const {changes,settings,profile}=checkRecords(data);
         if(!confirm('导入 '+data.items.length+' 批物品、'+(data.recipes?.length||0)+' 道菜谱、'+(data.nutrition?.length||0)+' 条饮食记录。相同编号会被覆盖，本机会保留最近一次导入前的快照，继续吗？')) return;
         const db=await DB.open();

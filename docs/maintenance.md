@@ -1,5 +1,12 @@
 # 小满维护入口
 
+## v53 · 2026-12-27
+
+- 当前带图空表在 `private/inventory/outputs/v53/小满全品类库存清单-YYYY-MM-DD.xlsx`。旧表留在上级目录。运行 `scripts/excel/build.mjs` 时同日同目录已有文件会停止，避免覆盖回填内容。
+- `js/stockbook.js` 的 headers 和 extensions 同时供 App 和制表脚本使用。两张主表任选一张填，S 列为批次编号，扩展表按编号关联。会员信息填一处即可。借还可有多行历史，每批仅允许一条未归还。已存在批次只核对，不覆盖。手机导出保留图库编号和名称，电脑模板提供缩略图。凭证原图及完整恢复用 JSON。
+- IndexedDB v5 在升级事务中迁移旧数据和快照。media 存原图，thumbs 缓存长边不超过 144 px 的列表图。快照共用 media，保留最近三个日期及撤销点。淘汰旧日期后扫描所有引用再回收。不能单独删除 media 或只复制 snapshots 当作备份。完整数据读取仍会还原原图字符串。
+- 回归命令为 `node scripts/test-media.cjs`、`node scripts/test-stockbook.cjs 工作簿路径` 和 `node scripts/test-mobile.cjs`。发布后旧版标签请关闭，首次升级前建议先导出 JSON。
+
 从仓库根目录开始。先读 AGENTS.md，运行 `git status -sb` 和 `git log -1 --oneline`，确认分支和本地变更。项目是原生 JS 静态 PWA，业务数据在每台设备本地的 IndexedDB 内。修改源码不会直接更新手机上的库存。
 
 ## 第八期 A 和 B

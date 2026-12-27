@@ -1,0 +1,37 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const dev=require('node:module').createRequire(path.resolve(__dirname,'../node_modules/devtools/package.json'));
+const {indexedDB,IDBKeyRange}=dev('fake-indexeddb');
+const w=new (dev('jsdom').JSDOM)('',{runScripts:'outside-only'}).window;
+Object.assign(w,{indexedDB,IDBKeyRange});
+const wait=req=>new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});
+(async()=>{
+  const photo='data:image/jpeg;base64,'+'A'.repeat(65000);
+  const old=indexedDB.open('item-keeper',4);
+  old.onupgradeneeded=()=>{
+    const item={id:'a',name:'照片',quantity:1,photo};
+    old.result.createObjectStore('items',{keyPath:'id'}).put(item);
+    old.result.createObjectStore('snapshots').put(item,['old','items','a']);
+  };
+  (await wait(old)).close();
+  for(const n of ['knowledge','db'])w.eval(fs.readFileSync(path.resolve(__dirname,'../js/'+n+'.js'),'utf8'));
+  const db=await w.DB.open(),all=n=>wait(db.transaction(n).objectStore(n).getAll());
+  await w.DB.putRecipe({id:'b',images:[photo]});
+  await w.DB.putNutrition({id:'c',photo});
+  await w.DB.snapshot('a');
+  assert.equal((await all('media')).length,1);
+  assert(!JSON.stringify(await all('snapshots')).includes('base64'));
+  const [before]=await w.DB.getAllItems();
+  await w.DB.adjustStock([{before,after:{...before,quantity:2}}]);
+  await w.DB.clearItems();
+  await w.DB.snapshot('a',true);
+  assert.equal((await w.DB.getAllItems())[0].photo,photo);
+  assert.equal((await w.DB.getRecipe('b')).images[0],photo);
+  assert.equal((await w.DB.getAllNutrition())[0].photo,photo);
+  await w.DB.putNutrition({id:'c',photo:photo+'BBBB'});
+  await w.DB.clearNutrition();
+  for(const k of ['b','c','d','e'])await w.DB.snapshot(k);
+  await new Promise(ok=>setTimeout(ok,80));
+  assert.equal((await all('media')).length,1);
+  assert.equal((await w.DB.snapshots()).length,3);
+  console.log('旧库迁移、共享图片、盘点、快照恢复及回收通过');
+})().catch(e=>{console.error(e.message.slice(0,180));process.exitCode=1;});

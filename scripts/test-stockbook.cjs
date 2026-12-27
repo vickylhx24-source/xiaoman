@@ -28,6 +28,21 @@ assert.equal(book.loans[0].who,'甲');
 assert.equal(book.borrower,'乙');
 assert.equal(fresh.find(r=>r.item.id==='id4').item.attributes.platform,'优酷');
 assert(plan(items).every(r=>r.status==='已有'));
+const original=rows.find(r=>r.fields['批次编号']==='id3');
+const update={...original,fields:{...original.fields,'现有数量':'2','属性或备注':''}};
+const stock=items.map(i=>({...i,photo:'保留照片'}));
+const [preview]=b.plan([update],stock,make,new Map());
+assert.equal(preview.status,'可更新');
+assert.equal(preview.item.photo,'保留照片');
+assert.equal(preview.item.containerId,'id2');
+assert.equal(preview.item.note,items[2].note);
+assert.equal(preview.item.quantity,2);
+assert.equal(stock[2].quantity,1);
+assert(b.plan([update,update],stock,make,new Map()).every(r=>r.status==='待确认'));
+for(const wrong of [{'单位':'件'},{'完整存放位置':'书房'},{'实际物品名称':'别的书'}]){
+  const [conflict]=b.plan([{...update,fields:{...update.fields,...wrong}}],stock,make,new Map());
+  assert.equal(conflict.status,'待确认');
+}
 const row=rows.find(r=>r.fields['实际物品名称']==='优酷会员卡');
 row.fields['批次编号']='';row.fields['现有数量']='3';row.fields['到期日期']='45658';
 const x=b.plan([row,row],[],make,new Map());

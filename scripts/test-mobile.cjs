@@ -224,6 +224,20 @@ async function test(){
  await upload();
  await buyPage.waitForSelector('#xlsx-preview summary:has-text("已有")');
  assert(await buyPage.isDisabled('#xlsx-preview .mini'));
+ const revised=await buyPage.evaluate(async()=>Array.from(StockBook.exportBytes(
+   (await DB.getAllItems()).filter(i=>i.id==='vip-test').map(i=>({...i,expiryDate:'2031-01-01'})))));
+ await buyPage.setInputFiles('#xlsx-in',{name:'update.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(revised)});
+ await buyPage.click('#xlsx-preview summary:has-text("可更新")');
+ const checkbox=buyPage.locator('#xlsx-preview input[type=checkbox]');
+ assert(!await checkbox.isChecked());
+ assert.match(await buyPage.textContent('#xlsx-preview'),/2030-01-01 → 2031-01-01/);
+ await checkbox.check();
+ buyPage.once('dialog',d=>d.accept());
+ await buyPage.click('#xlsx-preview button:has-text("确认入库")');
+ await buyPage.waitForFunction(()=>document.querySelector('#xlsx-message').textContent.includes('更新 1 批'));
+ assert.equal(await buyPage.evaluate(async()=>(await DB.getAllItems()).find(i=>i.id==='vip-test').expiryDate),'2031-01-01');
+ await buyPage.evaluate(()=>DB.snapshot('excel',true));
+ assert.equal(await buyPage.evaluate(async()=>(await DB.getAllItems()).find(i=>i.id==='vip-test').expiryDate),'2030-01-01');
  await buyPage.click('[data-view=items]');
  await buyPage.click('#space-insight summary');
  await buyPage.waitForSelector('#space-insight summary:has-text("未登记库存")');
@@ -245,7 +259,47 @@ async function test(){
    assert.equal(recipe.images.length,mode==='文字'?0:1);
    if(mode!=='图片')assert.deepEqual(recipe.ingredients,['鸡蛋','番茄']);
  }
+ await buyPage.click('#quick-add');
+ await buyPage.fill('#item-name','连续录入测试');
+ await buyPage.selectOption('#item-cat','饮料');
+ await buyPage.fill('#item-loc','客厅-自定义柜-第3层');
+ await buyPage.click('#item-next');
+ await buyPage.waitForFunction(()=>document.querySelector('#item-name').value==='');
+ await buyPage.fill('#item-name','鸡蛋');
+ assert.equal(await buyPage.inputValue('#item-cat'),'饮料');
+ assert.equal(await buyPage.inputValue('#item-loc'),'客厅-自定义柜-第3层');
  await shoppingCtx.close();
+ // Long collections retain their page size, search and scroll position.
+ const longCtx=await browser.newContext({viewport:{width:390,height:740},serviceWorkers:'block'});
+ const library=await longCtx.newPage();
+ library.setDefaultTimeout(6000);
+ await library.goto(p.url());
+ await library.waitForSelector('#home-plan button');
+ await library.evaluate(()=>DB.commit(Array.from({length:55},(_,n)=>({store:'recipes',add:{
+   name:'长列表菜谱'+n,id:'long-'+n,ingredients:[],steps:[],tags:[],images:[]
+ }}))));
+ await library.reload();
+ await library.waitForSelector('#home-plan button');
+ const tab=name=>library.click('.nav-btn[data-view="'+name+'"]');
+ await tab('recipes');
+ await library.click('[data-seg=mine]');
+ await library.fill('#rec-search','长列表菜谱');
+ assert.equal(await library.locator('#rec-mine-grid .rec-card').count(),24);
+ await library.click('#more-recipes');
+ assert.equal(await library.locator('#rec-mine-grid .rec-card').count(),48);
+ await library.evaluate(()=>window.scrollTo(0,1050));
+ await library.waitForSelector('#page-top');
+ await tab('home');await tab('recipes');
+ assert.equal(await library.inputValue('#rec-search'),'长列表菜谱');
+ assert.equal(await library.locator('#rec-mine-grid .rec-card').count(),48);
+ assert.equal(await library.evaluate(()=>window.scrollY),1050);
+ await library.click('#page-top');
+ await library.waitForFunction(()=>window.scrollY===0);
+ await tab('me');
+ await library.click('#data-check summary');
+ await library.click('#check-storage');
+ await library.waitForFunction(()=>document.querySelector('#storage-report').textContent.includes('核验通过'));
+ await longCtx.close();
 
  await snap('empty');
  await nav('me');await p.click('#btn-sample');await p.waitForFunction(()=>document.querySelector('#hero-summary').textContent.includes('10 批'));

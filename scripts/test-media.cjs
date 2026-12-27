@@ -33,5 +33,14 @@ const wait=req=>new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerr
   await new Promise(ok=>setTimeout(ok,80));
   assert.equal((await all('media')).length,1);
   assert.equal((await w.DB.snapshots()).length,3);
+  await w.DB.snapshot('excel');
+  const info=await w.DB.snapshot('excel',false,true);
+  assert.equal(info.photos,1);
+  assert.equal(info.items,1);
+  assert.equal((await w.DB.storageReport()).media.count,1);
+  await wait(db.transaction('snapshots','readwrite').objectStore('snapshots').delete(['excel','recipes','b']));
+  await assert.rejects(w.DB.snapshot('excel',false,true));
+  await assert.rejects(w.DB.snapshot('excel',true));
+  assert.equal((await w.DB.getRecipe('b')).images[0],photo);
   console.log('旧库迁移、共享图片、盘点、快照恢复及回收通过');
 })().catch(e=>{console.error(e.message.slice(0,180));process.exitCode=1;});

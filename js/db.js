@@ -275,29 +275,63 @@ window.DB = (function () {
     const rows=await store('snapshots','readonly').then(s=>done(s.getAll(IDBKeyRange.bound('meta:', 'meta:~'))));
     return rows.sort((a,b)=>b.ts-a.ts);
   }
-  async function snapshot(key,restore=false){
+  async function storageReport(){
+    const db=await open(),names=['media','thumbs','snapshots'];
+    const tx=db.transaction(names),result={};
+    await Promise.all(names.map(name=>new Promise((resolve,reject)=>{
+      const scan=tx.objectStore(name).openCursor();
+      let bytes=0,count=0;
+      scan.onerror=()=>reject(scan.error);
+      scan.onsuccess=()=>{
+        const c=scan.result;
+        if(!c){result[name]={count,bytes};resolve();return;}
+        count++;
+        bytes+=typeof c.value==='string'?c.value.length:new Blob([JSON.stringify(c.value)]).size;
+        c.continue();
+      };
+    })));
+    return result;
+  }
+  async function snapshot(key,restore=false,verifyOnly=false,expectedTime){
     const db=await open(), names=Object.values(S);
     return new Promise((resolve,reject)=>{
-      const tx=db.transaction([...names,'snapshots'],'readwrite'), dest=tx.objectStore('snapshots');
-      let prune=false;
-      tx.oncomplete=()=>{resolve();if(prune)reclaim().catch(()=>{});};
+      const tx=db.transaction([...names,'snapshots','media'],verifyOnly?'readonly':'readwrite'), dest=tx.objectStore('snapshots');
+      let prune=false,summary;
+      tx.oncomplete=()=>{resolve(summary);if(prune)reclaim().catch(()=>{});};
       tx.onabort=()=>reject(new Error('快照操作失败'));
       const range=k=>IDBKeyRange.bound([k],[k,[]]);
-      if(restore){
+      if(restore||verifyOnly){
         const check=dest.get('meta:'+key);
         check.onsuccess=()=>{
-          if(!check.result){tx.abort();return;}
-          for(const name of names) tx.objectStore(name).clear();
+          const meta=check.result;
+          if(!meta||expectedTime!=null&&meta.ts!==expectedTime){tx.abort();return;}
+          if(!verifyOnly)for(const name of names)tx.objectStore(name).clear();
+          const counts=Object.fromEntries(names.map(name=>[name,0])),refs=new Set();
           const req=dest.openCursor(range(key));
           req.onsuccess=()=>{
             const c=req.result;
-            if(c){tx.objectStore(c.key[1]).put(c.value);c.continue();}
+            if(!c){
+              if(counts.items!==meta.count||meta.counts&&names.some(n=>counts[n]!==meta.counts[n])){tx.abort();return;}
+              summary={...counts,photos:refs.size};
+              return;
+            }
+            const name=c.key[1],row=c.value;
+            if(!names.includes(name)||row[name==='settings'?'key':'id']!==c.key[2]){tx.abort();return;}
+            counts[name]++;
+            walk(row,x=>{
+              if(!x?.__xmPhoto||refs.has(x.__xmPhoto))return;
+              refs.add(x.__xmPhoto);
+              const image=tx.objectStore('media').get(x.__xmPhoto);
+              image.onsuccess=()=>{if(!image.result||mediaKey(image.result)!==x.__xmPhoto)tx.abort();};
+            });
+            if(!verifyOnly)tx.objectStore(name).put(row);
+            c.continue();
           };
         };
         return;
       }
       dest.delete(range(key));
-      const meta={key,ts:Date.now(),count:0};
+      const meta={key,ts:Date.now(),count:0,counts:Object.fromEntries(names.map(n=>[n,0]))};
       let pending=names.length;
       for(const name of names){
         const req=tx.objectStore(name).openCursor();
@@ -305,12 +339,15 @@ window.DB = (function () {
           const c=req.result;
           if(c){
             if(name==='items') meta.count++;
-            if(name!=='settings'||c.key!=='beforeImport') dest.put(c.value,[key,name,c.key]);
+            if(name!=='settings'||c.key!=='beforeImport'){
+              meta.counts[name]++;
+              dest.put(c.value,[key,name,c.key]);
+            }
             c.continue();
           }else if(!--pending){
             dest.put(meta,'meta:'+key);
             const list=dest.getAll(IDBKeyRange.bound('meta:', 'meta:~'));
-            list.onsuccess=()=>list.result.filter(x=>x.key!=='undo').sort((a,b)=>b.ts-a.ts).slice(3).forEach(x=>{
+            list.onsuccess=()=>list.result.filter(x=>!['undo','excel'].includes(x.key)).sort((a,b)=>b.ts-a.ts).slice(3).forEach(x=>{
               prune=true;dest.delete(range(x.key));dest.delete('meta:'+x.key);
             });
           }
@@ -319,7 +356,7 @@ window.DB = (function () {
     });
   }
 
-  return { hasSetting, thumbnail, snapshots, snapshot, adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
+  return { storageReport, hasSetting, thumbnail, snapshots, snapshot, adjustStock, commit, open, putItem, getAllItems, deleteItem, clearItems,
     putShopping, getAllShopping, deleteShopping, clearShopping,
     putSetting, getSetting, putEvent, getAllEvents, clearEvents,
     putRecipe, getAllRecipes, getRecipe, deleteRecipe, clearRecipes,

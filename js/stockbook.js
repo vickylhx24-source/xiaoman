@@ -98,6 +98,12 @@ window.StockBook=(()=>{
     const index=i=>{similar.set(loose(i),i);exact.set(hash(i),i);};
     known.forEach(index);
     const byId=new Map(items.map(i=>[i.id,i]));
+    const ids=new Set(),duplicates=new Set();
+    for(const {fields} of lines){
+      const id=fields['批次编号'];
+      if(id&&ids.has(id))duplicates.add(id);
+      ids.add(id);
+    }
     for(const {fields:f,source,epoch,loans=[]} of lines){
       const row={source,parent:f['所属容器'],status:'待确认'};
       result.push(row);
@@ -141,10 +147,35 @@ window.StockBook=(()=>{
         if((f['开封状态']==='已开封'&&!it.openDate)||(it.openDate&&f['开封状态']==='未开封'))throw Error('请核对开封日期与状态');
         if(it.expiryDate&&[it.openDate,it.purchaseDate,it.attributes?.validFrom].some(d=>d>it.expiryDate))throw Error('日期晚于到期日');
         const id=f['批次编号'],old=byId.get(id);
+        if(duplicates.has(id))throw Error('批次编号重复，请每批只填一次');
         if(old){
-          const sameFields=extensions.every((_,n)=>JSON.stringify(details(old,n))===JSON.stringify(details(it,n)));
-          row.status=hash(old)===hash(it)&&KB.typeOf(old)===KB.typeOf(it)&&sameFields&&(old.art||'')===it.art?'已有':'待确认';
-          row.reason=row.status==='已有'?'编号已存在':'编号已存在且内容不同，请在物品详情核对';
+          if(!(old.quantity>0))throw Error('已结束批次不能覆盖，请用新编号');
+          if(old.name!==it.name||old.unit!==it.unit)throw Error('同编号名称或单位不同，请核对原批次');
+          if(old.containerId && (old.location!==it.location || row.parent && byId.get(old.containerId)?.name!==row.parent)
+            || !old.containerId && row.parent)throw Error('容器关联变动，请在物品详情移位');
+          if(old.location!==it.location && known.some(i=>i.containerId===id))throw Error('容器有内容物，请在应用内整盒移动');
+          if(f['物品类型']&&KB.typeOf(old)!==KB.typeOf(it))throw Error('物品类型变动，请在详情核对');
+          if(loans.length&&JSON.stringify(details(old,3))!==JSON.stringify(details(it,3)))throw Error('借还变动请在应用内登记');
+          const next={...old},diff=[];
+          function change(target,k,v,label){
+            if(v==null||v===''||String(target[k]??'')===String(v))return;
+            diff.push(label+'：'+(target[k]??'')+' → '+v);
+            target[k]=v;
+          }
+          for(const [k,label] of Object.entries({quantity:'现有数量',category:'一级分类',location:'完整存放位置',expiryDate:'到期日期',openDate:'开封日期',purchaseDate:'购入日期',purchaseSource:'采购来源',brand:'品牌',price:'单价',member:'使用者',note:'属性或备注',art:'插画编号',season:'季节',color:'颜色',orderNumber:'订单编号',warranty:'保修截止日期',disposal:'闲置处理',memoryCity:'城市',memoryDate:'纪念日期',story:'故事'}))
+            if(f[label])change(next,k,it[k],label);
+          if(it.attributes){
+            next.attributes={...old.attributes};
+            for(const [k,label] of Object.entries({model:'型号',assetStatus:'使用状态',progress:'进度',titleInfo:'作者或发行方',series:'系列',origin:'来源',collected:'收藏日期',platform:'平台或商家',validFrom:'生效日期',renewal:'续费方式'}))
+              change(next.attributes,k,it.attributes[k],label);
+          }
+          if(f['配件']&&JSON.stringify(details(old,0)[0]?.slice(3,5))!==JSON.stringify(details(it,0)[0]?.slice(3,5)))throw Error('配件变动请在物品详情核对');
+          if(next.openDate&&f['开封状态']==='未开封')throw Error('原批次已开封，请在详情核对');
+          if(next.expiryDate&&[next.openDate,next.purchaseDate,next.attributes?.validFrom].some(d=>d>next.expiryDate))throw Error('日期与原记录冲突');
+          if(KB.typeOf(next)==='收纳容器'&&next.quantity!==1)throw Error('容器须逐件登记');
+          row.status=diff.length?'可更新':'已有';
+          row.reason=diff.length?diff.join('；'):'编号已存在';
+          row.item=next;
           row.old=old;continue;
         }
         if(id){
@@ -193,7 +224,7 @@ window.StockBook=(()=>{
       [['一级分类','大分组'],...KB.categories.map(c=>[c.id,c.group])],
       [['完整存放位置','房间','柜体或区域','层或格'],...paths.map(p=>[p,room(p),Spaces.describe(p).unit,Spaces.describe(p).level])],
       [['编号和物品','一级分类','插画编号'],...gallery],
-      [['小满库存清单','填写方法'],['库存快照','第一张为在库批次，第二张为分类补录。每批只填一次。'],['新增','填写名称、完整位置、分类、正数数量和单位。关联扩展表时填写唯一批次编号，如 XM001。配件按行分隔。'],['容器','容器每行 1 件。内容物填写所属容器名称，完整位置包含容器名。'],['核对','同编号不覆盖。日期填 YYYY-MM-DD。未填数量的示例不入库。'],['备份','图片以图库编号保存。完整恢复请另存 JSON。请勿填写密码和卡密。']]
+      [['小满库存清单','填写方法'],['库存快照','第一张为在库批次，第二张为分类补录。每批只填一次。'],['新增','填写名称、完整位置、分类、正数数量和单位。关联扩展表时填写唯一批次编号，如 XM001。配件按行分隔。'],['容器','容器每行 1 件。内容物填写所属容器名称，完整位置包含容器名。'],['核对','同编号更新逐行确认，空白保留原值。日期填 YYYY-MM-DD。未填数量的示例不入库。'],['备份','图片以图库编号保存。完整恢复请另存 JSON。请勿填写密码和卡密。']]
     ];
     const files={},ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const esc=v=>String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');

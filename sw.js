@@ -1,13 +1,13 @@
 /* Service Worker：离线缓存 + 本地通知 */
-const CACHE = 'item-keeper-v55';
+const CACHE = 'item-keeper-v56';
 const ASSETS = [
-  './js/fflate.js?v=55','./js/stockbook.js?v=55',
+  './js/fflate.js?v=56','./js/stockbook.js?v=56',
   './assets/items/leisure.webp',
   './assets/app/fridge.webp',
   './assets/items/wanglaoji.webp','./assets/items/wahaha-ad.webp','./assets/items/assam.webp',
-  './js/spaces.js?v=55', './assets/app/spaces.webp',
-  './', './index.html', './styles.css?v=55',
-  './js/app.js?v=55', './js/db.js?v=55', './js/knowledge.js?v=55', './js/recipes.js?v=55', './js/nutrition.js?v=55',
+  './js/spaces.js?v=56', './assets/app/spaces.webp',
+  './', './index.html', './styles.css?v=56',
+  './js/app.js?v=56', './js/db.js?v=56', './js/knowledge.js?v=56', './js/recipes.js?v=56', './js/nutrition.js?v=56',
   './manifest.webmanifest', './assets/app/icon-192.png', './assets/app/icon-512.png',
    './assets/app/icon.svg', './assets/items/pocket-tissue.svg', './assets/items/yellow-carrot.webp', './assets/app/basket.webp', './assets/app/categories.webp', './assets/items/daily.webp', './assets/items/wardrobe.webp',
   './assets/items/veg.webp', './assets/items/fruit.webp', './assets/items/protein.webp', './assets/items/pantry.webp', './assets/items/care.webp', './assets/items/home.webp', './assets/items/tools.webp', './assets/recipes/dishes.webp',

@@ -8,7 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/app/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./assets/app/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=55">
+  <link rel="stylesheet" href="./styles.css?v=56">
 </head>
 <body>
   <header class="appbar">
@@ -22,6 +22,7 @@
   </header>
 
   <main>
+    <button id="page-top" type="button" hidden aria-label="返回顶部">↑</button>
     <!-- 首页 -->
     <section id="view-home" class="view active">
       <div class="hero" id="home-hero">
@@ -210,6 +211,7 @@
         </div>
         <div class="seg small scroll" id="rec-mine-cat"></div>
         <div id="rec-mine-grid" class="rec-grid"></div>
+        <button id="more-recipes" type="button" class="block-btn outline" hidden></button>
       </div>
     </section>
 
@@ -240,7 +242,8 @@
     <!-- 我的 -->
     <section id="view-me" class="view">
       <details id="custom-home" class="xm-panel"><summary>首页自定义</summary><p class="tip">取消勾选可隐藏模块，使用上下按钮调整顺序。</p><div id="home-order"></div><button class="mini" id="home-reset">恢复默认布局</button></details>
-      <details class="xm-panel" id="release-notes"><summary>小满 v55 · 更新记录</summary>
+      <details class="xm-panel" id="release-notes"><summary>小满 v56 · 更新记录</summary>
+        <p>v56 · 连续录入、Excel 逐批更新、快照核验、列表位置记忆和长页返回顶部。</p>
         <p>v55 · 收藏菜谱可下拉选择分类，与横滑栏同步。</p>
         <p>v54 · 新增菜谱支持直接放图片、写文字或图文一起保存，链接选填。</p>
         <p>v53 · 十表库存清单、照片去重、轻量快照和列表缩略图。</p>
@@ -289,6 +292,7 @@
         </details>
         <details class="xm-panel" id="stock-book"><summary>Excel 库存清单</summary>
           <p class="tip">导出在库批次和分类补录表。插画用编号保存，照片和其他应用数据请另存 JSON。</p>
+          <p class="tip">修改已有库存时请保留批次编号、名称和单位。空白不清除原值，更新需逐条勾选。完整位置可填写自定义路径。</p>
           <button class="mini" id="xlsx-out">导出库存 Excel</button>
           <label>选择小满清单预览<input type="file" accept=".xlsx" id="xlsx-in"></label>
           <p id="xlsx-message" role="status"></p><div id="xlsx-preview"></div>
@@ -297,6 +301,8 @@
           <p class="tip">检查结果仅供核对。自定义位置会保留，疑似重复的批次不会自动合并。</p>
           <button id="inspect-data" class="mini">重新检查</button>
           <div id="data-report" role="status"></div>
+          <button id="check-storage" class="link-btn">查看空间明细并核验本机备份</button>
+          <p id="storage-report" class="tip" role="status"></p>
           <button id="clean-temp" class="link-btn" hidden>清理文字识别缓存</button>
         </details>
         <button id="gallery-check" class="block-btn">检查并修复图库</button>
@@ -503,6 +509,7 @@
       <div class="sheet-actions">
         <button type="button" id="item-del" class="block-btn danger" style="display:none">删除</button>
         <button type="submit" class="block-btn primary">保存</button>
+        <button type="button" id="item-next" class="block-btn outline">保存并继续</button>
       </div>
     </form>
   </div>
@@ -632,12 +639,12 @@
   <button id="undo-delete" hidden>撤销删除</button>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/knowledge.js?v=55"></script>
-  <script src="./js/db.js?v=55"></script>
-  <script src="./js/recipes.js?v=55"></script>
-  <script src="./js/nutrition.js?v=55"></script>
-  <script src="./js/spaces.js?v=55"></script>
-  <script src="./js/stockbook.js?v=55"></script>
-  <script src="./js/app.js?v=55"></script>
+  <script src="./js/knowledge.js?v=56"></script>
+  <script src="./js/db.js?v=56"></script>
+  <script src="./js/recipes.js?v=56"></script>
+  <script src="./js/nutrition.js?v=56"></script>
+  <script src="./js/spaces.js?v=56"></script>
+  <script src="./js/stockbook.js?v=56"></script>
+  <script src="./js/app.js?v=56"></script>
 </body>
 </html>

@@ -189,8 +189,17 @@
     buildStatusChips();
 
     // 底部导航
-    document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => { if (b.dataset.view) showView(b.dataset.view); }));
+    document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => { if (b.dataset.view) showView(b.dataset.view,true); }));
+    const top=$('page-top');
+    window.addEventListener('scroll',()=>{top.hidden=window.scrollY<window.innerHeight;},{passive:true});
+    top.onclick=()=>window.scrollTo(0,0);
+    $('more-recipes').onclick=()=>{recipeLimit+=24;renderRecipes();};
+    $('check-storage').onclick=inspectStorage;
     $('fab-add').addEventListener('click', () => openItemSheet(null));
+    $('item-next').onclick=()=>{
+      const f=$('item-form');
+      if(f.reportValidity())onItemSubmit({preventDefault(){}},true);
+    };
     $('btn-voice').addEventListener('click', voiceInput);
     $('btn-batch').addEventListener('click', () => showSheet('sheet-batch', true));
     $('btn-photo').addEventListener('click', () => $('file-photo').click());
@@ -538,10 +547,14 @@
   function saveSetting(k, v) { return DB.putSetting(k, v); }
 
   // ---------- 视图切换 ----------
-  function showView(name) {
+  const viewOffsets=new Map();
+  function showView(name,resume=false) {
     if(name!=='items') $('back-dish').hidden=true;
     const changed = !$('view-'+name).classList.contains('active');
-    if (changed) document.documentElement.scrollTop = 0;
+    if(changed){
+      const previous=document.querySelector('.view.active');
+      if(previous)viewOffsets.set(previous.id,document.documentElement.scrollTop);
+    }
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
     if (name === 'home') renderHome();
@@ -551,6 +564,7 @@
     if (name === 'me') renderMe();
     if (name === 'recipes') renderRecipes();
     if (name === 'nutrition') { renderNutrition(); }
+    if(changed)document.documentElement.scrollTop=resume?viewOffsets.get('view-'+name)||0:0;
   }
 
   const sheetStack=[];
@@ -1152,15 +1166,19 @@
       $('item-del').style.display='none';
       for(const key of ['open','expiry','finish','note']) $('item-'+key).value='';
     }
+    $('item-next').hidden=!!state.editingId;
     suggestLocation();
     previewArt();
     showSheet('sheet-item', true);
     sizeLocation();
   }
 
-  async function onItemSubmit(e) {
+  async function onItemSubmit(e,again=false) {
     e.preventDefault();
     const f = $('item-form');
+    if(f.dataset.saving)return;
+    f.dataset.saving='1';
+    try{
     const data = {
       name: $('item-name').value.trim(),
       category: $('item-cat').value,
@@ -1241,6 +1259,15 @@
     if($('view-stats').classList.contains('active'))renderStats();
     if($('data-check').open)inspectData();
     renderItems();
+    if(again){
+      openItemSheet(null);
+      f.dataset.categoryLocked=f.dataset.locationLocked='1';
+      $('item-cat').value=data.category;
+      suggestLocation();
+      setLocation(data.location,data.containerId);
+      $('item-name').focus();
+    }
+    }finally{delete f.dataset.saving;}
   }
 
   async function deleteEditing() {
@@ -1744,7 +1771,7 @@
         const missing=dataStores.filter(k=>!Array.isArray(data[k]));
         if(missing.length)throw Error('缺少数据表 · '+missing.join('、'));
         if(KB.cascade(data.items,[]).length)throw Error('容器与物品位置不一致');
-        out.textContent='记录结构和容器关联通过检查 · '+data.items.length+' 批物品 · '+data.recipes.length+' 道菜谱 · '+data.nutrition.length+' 条饮食记录'+(data.settings?'':' · 未含偏好设置');
+        out.textContent='记录结构和容器关联通过检查 · '+data.items.length+' 批物品 · '+data.recipes.length+' 道菜谱 · '+data.nutrition.length+' 条饮食记录 · '+photoCount(data)+' 张不同图片'+(data.settings?'':' · 未含偏好设置');
       }catch(err){out.textContent='检查失败 · '+(err instanceof SyntaxError?'文件格式错误':err.message);}
     };
   }
@@ -2364,6 +2391,7 @@
     ).join('')||'<p class="empty">'+(cold?(stock.length?'目前没有匹配冰箱食材的菜谱':'冰箱暂无可用库存'):dishMode==='ready'?'暂时没有备齐食材的菜谱':'先收藏一道菜谱吧')+'</p>';
     $('dish-next').hidden=ranked.length<=3;
   }
+  let recipeLimit=24,recipeSignature='';
   function renderRecipes() {
     renderDishPicks();
     // 我的收藏段 = 全部菜谱（可搜索 / 分类切换 / 增删改）
@@ -2407,6 +2435,12 @@
     else if (order==='rated') list.sort((a,b)=>(b.rating||0)-(a.rating||0));
     else if (order) list.sort((a,b)=>(cookCount(b)-cookCount(a))*(order==='most'?1:-1));
     const grid = $('rec-mine-grid');
+    const signature=JSON.stringify([q,frequency,$('stage-filter').value,recMineCat,order]);
+    if(signature!==recipeSignature){recipeLimit=24;recipeSignature=signature;}
+    const more=$('more-recipes');
+    more.hidden=list.length<=recipeLimit;
+    more.textContent=more.hidden?'':'再显示 '+Math.min(24,list.length-recipeLimit)+' 道 · 剩余 '+(list.length-recipeLimit)+' 道';
+    list=list.slice(0,recipeLimit);
     if (list.length) {
       grid.innerHTML = list.map(r => {
         const cover = (!r.cover && r.images && r.images.length) ? `<img data-recipe-photo alt="">` : dishArt(r, 'rec-cover');
@@ -2487,7 +2521,7 @@
       const back=$('back-dish');
       back.textContent='← 返回「'+r.name+'」';
       back.hidden=false;
-      back.onclick=()=>{back.hidden=true; jumpToSpace(''); showView(origin);openRecipe(r.id);};
+      back.onclick=()=>{back.hidden=true; jumpToSpace(''); showView(origin,true);openRecipe(r.id);};
       const panel=inFridge(it)?$('fridge'):$('cabinet');
       if(!panel.hidden) panel.open=true;
       else back.scrollIntoView({block:'center'});
@@ -3832,7 +3866,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=55';
+        script.src='./js/fflate.js?v=56';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -3860,7 +3894,7 @@
         const lines=StockBook.read(new Uint8Array(await file.arrayBuffer()));
         const inventory=await DB.getAllItems();
         const rows=StockBook.plan(lines,inventory,makeItem,artById);
-        message.textContent=rows.length?'默认只勾选新增批次。已有记录不覆盖，疑似重复请逐条核对。':'没有填写库存，图库示例已跳过。';
+        message.textContent=rows.length?'默认只勾选新增批次。可更新和疑似重复请展开逐条核对，空白字段保留原值。':'没有填写库存，图库示例已跳过。';
         if(!rows.length)return;
         const submit=document.createElement('button'),cancel=document.createElement('button');
         submit.className='mini';cancel.className='link-btn';cancel.textContent='取消预览';
@@ -3870,7 +3904,7 @@
           const n=selected().length;
           submit.textContent='确认入库 '+n+' 批';submit.disabled=!n;
         }
-        for(const status of ['新增','已有','疑似重复','待确认']){
+        for(const status of ['新增','可更新','已有','疑似重复','待确认']){
           const group=rows.filter(r=>r.status===status);
           if(!group.length)continue;
           const part=document.createElement('details');
@@ -3883,13 +3917,13 @@
             const list=document.createElement('div');
             for(const row of group){
               const i=row.item,label=document.createElement('label');
-              if(['新增','疑似重复'].includes(status)){
+              if(['新增','疑似重复','可更新'].includes(status)){
                 const c=document.createElement('input');
                 c.type='checkbox';c.checked=row.checked;
                 c.onchange=()=>{row.checked=c.checked;count();};
                 label.append(c);
               }
-              label.append([row.source,i.name,i.category,i.location,i.quantity+i.unit,i.expiryDate,row.reason].filter(Boolean).join(' · '));
+              label.append([row.source,i.name,row.old?.id,i.category,i.location,i.quantity+i.unit,i.expiryDate,row.reason].filter(Boolean).join(' · '));
               list.append(label);
             }
             part.append(list);
@@ -3898,17 +3932,21 @@
         box.append(submit,cancel);count();
         submit.onclick=async()=>{
           const choice=selected();
-          if(!choice.length||!confirm('新增 '+choice.length+' 批，保留所有原有库存？'))return;
+          const edits=choice.filter(r=>r.old).length;
+          const totals='新增 '+(choice.length-edits)+' 批，更新 '+edits+' 批';
+          if(!choice.length||!confirm(totals+'。将保留本次 Excel 导入前的恢复点，替换上一次 Excel 恢复点。确认继续？'))return;
           input.disabled=submit.disabled=cancel.disabled=true;
           try{
             const latest=await DB.getAllItems();
             if(JSON.stringify(latest)!==JSON.stringify(inventory))throw Error('库存已变动，请重新选择文件核对');
-            const changes=choice.map(r=>({store:'items',add:r.item}));
+            const changes=choice.map(r=>r.old?{store:'items',expect:r.old,put:{...r.item,updatedAt:Date.now()}}:{store:'items',add:r.item});
             KB.cascade(latest,changes);
-            await DB.commit(changes,'入库');
+            await DB.snapshot('excel');
+            await DB.snapshot('excel',false,true);
+            await DB.commit(changes);
             box.replaceChildren();
             state.items=await DB.getAllItems();markCalDirty();renderItems();renderMe();
-            message.textContent='已新增 '+choice.length+' 批，其余 '+(rows.length-choice.length)+' 行未导入。';
+            message.textContent='已'+totals+'，其余 '+(rows.length-choice.length)+' 行未导入。可在本机自动备份中恢复。';
           }catch(e){message.textContent='请核对勾选的容器和批次 · '+e.message;count();}
           finally{input.disabled=cancel.disabled=false;}
         };
@@ -4044,6 +4082,40 @@
       };
     }catch{note('部分数据无法读取，请稍后重新检查。');}
     finally{check.disabled=false;}
+  }
+  async function inspectStorage(){
+    const b=$('check-storage'),out=$('storage-report');
+    b.disabled=true;out.textContent='正在本机核验…';
+    try{
+      const report=await DB.storageReport(),messages=[];
+      const size=n=>(n/1048576).toFixed(2)+' MB';
+      for(const [key,label] of [['media','共享图片'],['thumbs','缩略图'],['snapshots','快照记录']])
+        messages.push(label+'约 '+size(report[key].bytes));
+      const points=await DB.snapshots();
+      let valid=0;
+      for(const m of points){
+        try{await DB.snapshot(m.key,false,true,m.ts);valid++;}
+        catch{messages.push('需复核 · '+new Date(m.ts).toLocaleString());}
+      }
+      messages.push('本机备份核验通过 '+valid+' / '+points.length);
+      if(window.caches){
+        let art=0,other=0,unknown=0;
+        for(const key of await caches.keys()){
+          if(!/^item-keeper-v[0-9]+$/.test(key))continue;
+          const cache=await caches.open(key);
+          for(const req of await cache.keys()){
+            const res=await cache.match(req);
+            const length=Number(res?.headers.get('content-length'));
+            if(!length){unknown++;continue;}
+            if(/\/assets\//.test(req.url))art+=length;else other+=length;
+          }
+        }
+        messages.push('图库及图标缓存 '+size(art),'其他缓存 '+size(other));
+        if(unknown)messages.push(unknown+' 个缓存文件未提供大小，未计入');
+      }
+      out.textContent=messages.join('\n');
+    }catch{out.textContent='部分数据无法读取，请稍后重试。';}
+    finally{b.disabled=false;}
   }
   function renderMe() {
     $('primary-act').value=state.settings.personal.primaryAct||'use';
@@ -4219,6 +4291,14 @@
     persistPersonal(); renderBackupHint();
     toast('备份已导出');
   }
+  function photoCount(data){
+    const photos=new Set();
+    for(const row of [...data.items,...(data.recipes||[]),...(data.nutrition||[])]){
+      for(const src of [row.photo,row.receipt,...(Array.isArray(row.images)?row.images:[])])
+        if(typeof src==='string'&&src.startsWith('data:image/'))photos.add(src);
+    }
+    return photos.size;
+  }
   function checkRecords(data){
     if (data.app !== 'item-keeper' || !Array.isArray(data.items)) throw Error('格式错误');
 
@@ -4262,7 +4342,7 @@
           return value;
         });
         const {changes,settings,profile}=checkRecords(data);
-        if(!confirm('导入 '+data.items.length+' 批物品、'+(data.recipes?.length||0)+' 道菜谱、'+(data.nutrition?.length||0)+' 条饮食记录。相同编号会被覆盖，本机会保留最近一次导入前的快照，继续吗？')) return;
+        if(!confirm('导入 '+data.items.length+' 批物品、'+(data.recipes?.length||0)+' 道菜谱、'+(data.nutrition?.length||0)+' 条饮食记录、'+photoCount(data)+' 张不同图片。相同编号会被覆盖，本机会保留最近一次导入前的快照，继续吗？')) return;
         const db=await DB.open();
         const stores=[...dataStores,'settings'];
         const tx=db.transaction(stores,'readonly');
@@ -4884,14 +4964,20 @@
       box.replaceChildren();
       for(const meta of rows){
         const row=document.createElement('div'),text=document.createElement('span'),b=document.createElement('button');
-        text.textContent=(meta.key==='undo'?'恢复前 · ':'')+new Date(meta.ts).toLocaleString()+' · '+meta.count+' 批';
+        text.textContent=(meta.key==='undo'?'恢复前 · ':meta.key==='excel'?'Excel 导入前 · ':'')+new Date(meta.ts).toLocaleString()+' · '+meta.count+' 批';
         b.className='mini';b.textContent='恢复';
         b.onclick=async()=>{
-          if(restoring || !confirm('恢复到 '+text.textContent+'？将替换当前库存、饮食、菜谱、待购、记录和设置。')) return;
+          if(restoring)return;
+          b.disabled=true;
+          let info;
+          try{info=await DB.snapshot(meta.key,false,true,meta.ts);}
+          catch{toast('备份已变动或不完整，请重新检查');return;}
+          finally{b.disabled=false;}
+          if(restoring||!confirm('恢复到 '+text.textContent+'？包含 '+info.recipes+' 道菜谱、'+info.nutrition+' 条饮食记录、'+info.photos+' 张不同图片。将替换库存、饮食、菜谱、待购、记录和设置。'))return;
           restoring=true;clearTimeout(backupTimer);
           try{
             if(meta.key!=='undo') await DB.snapshot('undo');
-            await DB.snapshot(meta.key,true);
+            await DB.snapshot(meta.key,true,false,meta.ts);
             location.reload();
           }catch{restoring=false;toast('恢复失败，原数据已保留');}
         };

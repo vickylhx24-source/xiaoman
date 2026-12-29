@@ -38,7 +38,7 @@ const path=require('node:path');
     await p.waitForSelector('#batch-count:has-text("已选 0 / 1000")');
     assert.equal(await cards.count(),48);
     await p.click('#batch-tools summary');
-    await cards.last().locator('button.name').click();
+    await cards.last().locator('.stock-pencil').click();
     await p.click('#item-form [type=submit]');
     await p.waitForSelector('#sheet-item',{state:'hidden'});
     assert.equal(await cards.count(),48);

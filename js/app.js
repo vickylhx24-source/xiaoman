@@ -572,6 +572,7 @@
   }
   let filteredIds=[],selectedIds=new Set(),pageFilter='';
   const visibleCount=new Map();
+  const archiveView={filter:'',limit:24,selected:new Set()};
   function updateCount(){
     $('batch-count').textContent='已选 '+selectedIds.size+' / '+filteredIds.length+' 批';
     $('batch-all').textContent=filteredIds.length&&selectedIds.size===filteredIds.length?'取消全选':'全选当前列表';
@@ -965,7 +966,7 @@
     $('filter-member').innerHTML = opts;
   }
   function buildStatusChips() {
-    const opts = [['全部', ''], ['已过期', 'expired'], ['临近过期', 'expiring'], ['需要补货', 'low'], ['使用中','opened'], ['未开封','sealed'], ['已用完','finished']];
+    const opts = [['全部', ''], ['常购','regular'], ['已用完','finished'], ['已过期', 'expired'], ['临近过期', 'expiring'], ['需要补货', 'low'], ['使用中','opened'], ['未开封','sealed']];
     const box = $('status-chips');
     box.innerHTML = opts.map(([label, val]) =>
       `<button class="status-chip ${state.filter.status === val ? 'active' : ''}" data-status="${val}">${label}</button>`).join('');
@@ -1090,7 +1091,7 @@
   }
 
   // ---------- 物品表单 ----------
-  function openItemSheet(id,copy=false) {
+  function openItemSheet(id,copy=false,rebuy=false) {
     delete $('item-form').dataset.rebuy;
     photoRequest++;
     delete $('item-form').dataset.allOptions;
@@ -1155,7 +1156,7 @@
       state.editingId=null;
       $('item-title').textContent='复制添加 · 新批次';
       const source=state.items.find(i=>i.id===id);
-      if(source.quantity<=0){
+      if(rebuy||source.quantity<=0){
         f.dataset.rebuy=id;
         $('item-title').textContent='再次入库 · 新批次';
         $('item-qty').value=1;
@@ -1279,6 +1280,7 @@
       $('item-cat').value=data.category;
       suggestLocation();
       setLocation(data.location,data.containerId);
+      $('item-source').value=data.purchaseSource;
       $('item-name').focus();
     }
     }finally{delete f.dataset.saving;}
@@ -1640,7 +1642,8 @@
     if(!it) return;
     const dialog=$('distribution'),box=dialog.querySelector('div');
     dialog.querySelector('h3').textContent=it.name;
-    const rows=state.items.filter(i=>placeKey(i)===placeKey(it)).sort(useOrder);
+    const key=productKey(it);
+    const rows=state.items.filter(i=>productKey(i)===key).sort(useOrder);
     const totals=new Map();
     for(const i of rows) if(i.quantity>0 && !statusOf(i).expired)
       totals.set(i.unit,(totals.get(i.unit)||0)+Number(i.quantity));
@@ -1657,6 +1660,14 @@
       root.append(btn);
     };
     box.replaceChildren();
+    const hero=document.createElement('header');
+    hero.className='product-hero';
+    hero.innerHTML=itemThumbnail(it.name,it.category,it.art,true);
+    if(it.photo&&!it.art){
+      const img=new Image();img.alt='';img.className='thumb';lazyPhoto(img,it.photo);hero.replaceChildren(img);
+    }
+    line(hero,[it.brand,it.category,it.attributes?.model,it.color,it.season,it.packSize?'每'+it.packKind+it.packSize+it.unit:'',it.location||'未定位'].filter(Boolean).join(' · '));
+    box.append(hero);
     line(box,'未过期库存 · '+([...totals].map(([u,n])=>Number(n.toPrecision(14))+u).join('、')||'0'));
     const tools=document.createElement('section');
     box.append(tools);
@@ -1673,6 +1684,19 @@
     });
     action(tools,'复制添加',()=>openItemSheet(id,true));
     action(tools,'加入待购',()=>addToShopping(id));
+    action(tools,'再次入库',()=>openItemSheet(id,true,true));
+    const regular=state.settings.personal.regularProducts?.includes(key);
+    action(tools,regular?'取消常购':'设为常购',async()=>{
+      const personal=state.settings.personal,keys=new Set(personal.regularProducts||[]);
+      if(regular)keys.delete(key);else keys.add(key);
+      const regularProducts=[...keys];
+      try{
+        await saveSetting('personal',{...personal,regularProducts});
+        personal.regularProducts=regularProducts;
+        renderItems();
+        toast(regular?'已取消常购':'已加入物品页「常购」');
+      }catch{toast('常购保存失败');}
+    });
     for(const row of rows.filter(r=>r.quantity>0)){
       const section=document.createElement('section'),s=statusOf(row);
       line(section,[row.id===id?'当前批次':'',row.quantity+row.unit,row.location||'未定位',row.member,
@@ -1706,8 +1730,11 @@
     }
     const roots=new Set(rows.map(i=>i.rootId||i.id));
     const events=state.events.filter(e=>e.type==='stock' && (roots.has(e.root) ||
-      (e.itemName===it.name && e.category===it.category))).sort((a,b)=>b.ts-a.ts);
-    const purchases=[...new Map(rows.map(r=>[r.rootId||r.id,r])).values()];
+      (!e.root && rows.some(row=>row.id===e.itemId)))).sort((a,b)=>b.ts-a.ts);
+    const purchases=[...new Map(rows.map(r=>[r.rootId||r.id,r])).values()].sort((a,b)=>
+      (b.purchaseDate||'').localeCompare(a.purchaseDate||'')||b.createdAt-a.createdAt);
+    const prices=purchases.filter(r=>r.price!==''&&r.price!=null&&Number.isFinite(Number(r.price)));
+    if(prices.length>1)line(box,'最近单价 ¥'+prices[0].price+' · 最低 ¥'+prices.reduce((min,r)=>Math.min(min,Number(r.price)),Infinity)+' / '+it.unit);
     for(const [title,list] of [['采购与单价',purchases],['移动记录',events.filter(e=>e.routeTo||e.from&&e.to&&e.from!==e.to||e.action==='拆分移位'&&e.to&&!e.from)],['库存变动与消耗',events]]){
       const group=document.createElement('details');
       group.className='xm-panel';
@@ -1715,7 +1742,7 @@
       group.ontoggle=()=>{
         if(!group.open || group.childElementCount>1) return;
         for(const e of list) line(group,list===purchases?[e.purchaseDate||(e.createdAt&&localDate(new Date(e.createdAt))),
-          e.purchaseSource,e.price!==''&&e.price!=null?'¥'+e.price+'/'+e.unit:'未填价格'].filter(Boolean).join(' · '):e.date+' · '+describeChange(e));
+          e.purchaseSource,e.location,e.price!==''&&e.price!=null?'¥'+e.price+'/'+e.unit:'未填价格'].filter(Boolean).join(' · '):e.date+' · '+describeChange(e));
       };
       box.append(group);
     }
@@ -1956,12 +1983,20 @@
     hit.hidden=!f.q||!archived.length||f.status==='finished';
     hit.textContent='查看已用完记录 · '+archived.length+' 批 ›';
     hit.onclick=()=>$('status-chips').querySelector('[data-status=finished]').click();
-    const history=f.status==='finished';
+    const regular=f.status==='regular';
+    const history=f.status==='finished'||regular;
+    const signature=JSON.stringify([f,spacePath,unassigned,pick.value]);
+    if(archiveView.filter!==signature){
+      archiveView.filter=signature;
+      archiveView.limit=24;
+      archiveView.selected.clear();
+    }
     $('batch-tools').hidden=history;
     $('inside-tier').hidden=true;
     if(history){
       filteredIds=[];selectedIds.clear();updateCount();
-      renderArchive(archived);
+      const keys=new Set(state.settings.personal.regularProducts||[]);
+      renderArchive(regular?list.filter(i=>keys.has(productKey(i))):archived,regular);
       return;
     }
     if(f.status!=='low')list=list.filter(i=>i.quantity>0);
@@ -2003,8 +2038,8 @@
       groups.get(key).push(item);
     }
     // Keep all batch IDs selectable even before the next page is drawn.
-    const signature=JSON.stringify([f,spacePath,unassigned,pick.value]);
-    if(pageFilter!==signature){visibleCount.clear();pageFilter=signature;}
+    const changed=pageFilter!==signature;
+    if(changed){visibleCount.clear();pageFilter=signature;}
     const pages=[];
     function paged(rows,render,group){
       function draw(from){
@@ -2039,13 +2074,13 @@
       return '<details class="stock-group" open><summary class="stock-title level-'+rank(items[0])+'">'+escapeHtml(label)+'<small>'+items.length+' 批</small></summary><div class="list">'+cards+'</div></details>';
     };
     const sections=[...groups];
-    const expanded=new Set([...box.querySelectorAll('details[data-family][open]')].map(el=>el.dataset.family));
+    const previous=new Map([...box.querySelectorAll('details[data-family]')].map(el=>[el.dataset.family,el.open]));
     const alerts=sections.filter(([key])=>typeof key==='number').map(renderStockGroup);
     const normal=sections.filter(([key])=>typeof key==='string');
     box.innerHTML=alerts.join('')+KB.groups.map(group=>{
       const rows=normal.filter(([key])=>KB.groupOf(key)===group);
       if(!rows.length)return '';
-      const open=group!=='其他'||expanded.has(group)||f.cat!=='全部'||f.q||spacePath;
+      const open=(!changed?previous.get(group):undefined)??(group!=='其他'||f.cat!=='全部'||f.q||spacePath);
       return '<details class="xm-panel" data-family="'+group+'" '+(open?'open':'')+'><summary>'+group+' · '+rows.reduce((sum,[,items])=>sum+items.length,0)+' 批</summary>'+rows.map(renderStockGroup).join('')+'</details>';
     }).join('');
     bindPhotos(box);
@@ -2122,7 +2157,7 @@
       <input class="batch-check" aria-label="选择批次" type="checkbox" value="${escapeHtml(it.id)}">
       <button class="stock-detail" data-act="detail" data-id="${escapeHtml(it.id)}" aria-label="查看${escapeHtml(it.name)}详情">${photo}${favorite(it)?"<b>★</b>":""}</button>
       <div class="card-body">
-        <div class="card-top"><button type="button" class="name" data-act="edit" data-id="${escapeHtml(it.id)}" aria-label="编辑${escapeHtml(it.name)}">${escapeHtml(it.name)}<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4"/></svg></button>${price}</div>
+        <div class="card-top"><button type="button" class="name" data-act="detail" data-id="${escapeHtml(it.id)}">${escapeHtml(it.name)}</button><button type="button" class="stock-pencil" data-act="edit" data-id="${escapeHtml(it.id)}" aria-label="编辑${escapeHtml(it.name)}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4"/></svg></button>${price}</div>
         <div class="meta">${hideCategory?'':escapeHtml(it.category)+' · '}${escapeHtml(it.location || '未定位')}${member}</div>
         <div class="meta">${it.quantity}${escapeHtml(it.unit)}${expLine}</div>
         <div class="badges">${badges}</div>
@@ -3737,7 +3772,7 @@
     return state.shopping.find(s=>s.productKey===key)||state.shopping.find(s=>
       !s.productKey && s.name===i.name && (!s.cat||s.cat===i.category)&&(!s.unit||s.unit===i.unit));
   }
-  function renderArchive(items){
+  function renderArchive(items,regular){
     const box=$('items-list'),groups=new Map(),available=new Map();
     box.onclick=null;box.replaceChildren();
     for(const i of state.items)if(i.quantity>0&&!statusOf(i).expired){
@@ -3749,16 +3784,29 @@
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(i);
     }
-    if(!groups.size){box.innerHTML='<p class="empty">没有符合条件的用完记录</p>';return;}
+    if(!groups.size){archiveView.selected.clear();box.innerHTML=regular?'<p class="empty">这里还没有常购物品。点击物品名称或图片，选择「设为常购」。</p>':'<p class="empty">没有符合条件的用完记录</p>';return;}
     const entries=[...groups],more=document.createElement('button');
     more.className='block-btn outline';
     const summary=document.createElement('small');
-    summary.textContent=groups.size+' 种 · '+items.length+' 批已用完，按最近记录排序';
-    box.append(summary);
+    summary.textContent=regular?'常购 · '+groups.size+' 种':groups.size+' 种 · '+items.length+' 批已用完';
+    const selected=archiveView.selected,batch=document.createElement('button'),bar=document.createElement('div');
+    for(const key of selected)if(!groups.has(key)||shoppingMatch(groups.get(key)[0]))selected.delete(key);
+    bar.className='rebuy-toolbar';
+    bar.style.top=document.querySelector('.appbar').offsetHeight+'px';
+    batch.className='mini';
+    const count=()=>{batch.disabled=!selected.size;batch.textContent=selected.size?'加入待购 · '+selected.size:'勾选批量复购';};
+    count();
+    batch.onclick=async()=>{
+      batch.disabled=true;
+      await addProducts([...selected].map(key=>groups.get(key)[0]));
+      renderItems();
+    };
+    bar.append(summary,batch);box.append(bar);
     let offset=0;
     function draw(){
       more.remove();
-      for(const [key,rows] of entries.slice(offset,offset+24)){
+      const end=offset?offset+24:archiveView.limit;
+      for(const [key,rows] of entries.slice(offset,end)){
         const i=rows[0],el=document.createElement('article'),qty=available.get(key);
         el.className='archive-row xm-panel';
         const label=[i.name,i.brand,i.attributes?.model,i.color,i.season,i.packSize?'每'+i.packKind+i.packSize+i.unit:''].filter(Boolean).join(' · ');
@@ -3780,14 +3828,30 @@
           }
         };
         const buy=document.createElement('button'),again=document.createElement('button');
+        const pick=document.createElement('input');
+        pick.type='checkbox';pick.setAttribute('aria-label','复购'+label);
+        pick.disabled=!!shoppingMatch(i);
+        pick.checked=selected.has(key);
+        pick.onchange=()=>{if(pick.checked)selected.add(key);else selected.delete(key);count();};
+        el.querySelector('header').prepend(pick);
+        const detail=document.createElement('button');
+        detail.className='archive-product';
+        detail.setAttribute('aria-label','查看'+label+'详情');
+        const header=el.querySelector('header');
+        detail.append(...[...header.children].slice(1));
+        header.append(detail);
+        detail.onclick=()=>stockDetail(i.id);
         buy.className=again.className='mini';
         const pending=shoppingMatch(i);
         buy.disabled=!!pending;buy.textContent=pending?(pending.done?'已购待入库':'已待购'):'加入待购';
-        buy.onclick=()=>addToShopping(i.id,buy);
-        again.textContent='再次入库';again.onclick=()=>openItemSheet(i.id,true);
+        buy.onclick=async()=>{
+          await addToShopping(i.id,buy);
+          if(buy.disabled){pick.checked=false;pick.disabled=true;selected.delete(key);count();}
+        };
+        again.textContent='再次入库';again.onclick=()=>openItemSheet(i.id,true,true);
         el.append(buy,again);box.append(el);
       }
-      offset+=24;
+      archiveView.limit=offset=end;
       if(entries.length>offset){more.textContent='查看更多 · 剩余 '+(entries.length-offset)+' 种';box.append(more);}
     }
     more.onclick=draw;draw();
@@ -3796,21 +3860,46 @@
   async function addToShopping(id,button) {
     const it = state.items.find(x => x.id === id);
     if (!it) return;
-    const key=productKey(it);
-    if(addingProducts.has(key))return;
-    addingProducts.add(key);
+    await addProducts([it],button);
+  }
+  async function addProducts(items,button){
+    const products=new Map(items.map(i=>[productKey(i),i]));
+    if([...products.keys()].some(key=>addingProducts.has(key)))return;
+    products.forEach((_,key)=>addingProducts.add(key));
     try{
       state.shopping=await DB.getAllShopping();
-      const exists=shoppingMatch(it);
-      if(!exists){
-        await DB.putShopping({id:'sh-'+Date.now()+'-'+Math.random().toString(36).slice(2),name:it.name,
-          unit:it.unit,qty:1,cat:it.category,done:false,productKey:key,fromItem:id,brand:it.brand||''});
+      const added=[];
+      for(const [key,it] of products){
+        if(shoppingMatch(it))continue;
+        added.push({id:'sh-'+Date.now()+'-'+Math.random().toString(36).slice(2),name:it.name,
+          unit:it.unit,qty:1,cat:it.category,done:false,productKey:key,fromItem:it.id,brand:it.brand||''});
+      }
+      if(added.length){
+        await DB.commit(added.map(add=>({store:'shopping',add})),false);
         state.shopping=await DB.getAllShopping();
       }
-      if(button){button.disabled=true;button.textContent=exists?.done?'已购待入库':'已待购';}
-      toast(exists?'已在购物清单中':'已加入待购清单');
+      if(button){button.disabled=true;button.textContent=shoppingMatch(items[0])?.done?'已购待入库':'已待购';}
+      if(!added.length)return toast('已在购物清单中');
+      if(button===$('undo-buy'))return toast('已加入待购清单');
+      const undo=$('undo-delete');
+      clearTimeout(undoTimer);
+      $('undo-buy').hidden=true;
+      undo.hidden=false;
+      undo.textContent='已加入待购 '+added.length+' 种 · 撤销';
+      undo.onclick=async()=>{
+        undo.hidden=true;
+        try{
+          await DB.commit(added.map(expect=>({store:'shopping',remove:expect.id,expect})),false);
+          state.shopping=await DB.getAllShopping();
+          renderItems();
+          if($('view-stats').classList.contains('active'))renderStats();
+          if($('view-home').classList.contains('active'))renderHome();
+          toast('已撤销加入待购');
+        }catch{toast('购物清单有变动，未撤销');}
+      };
+      undoTimer=setTimeout(()=>{undo.hidden=true;undo.onclick=null;},10000);
     }catch{toast('加入待购失败，请重试');}
-    finally{addingProducts.delete(key);}
+    finally{products.forEach((_,key)=>addingProducts.delete(key));}
   }
 
   // ---------- 渲染：统计 ----------
@@ -4043,7 +4132,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=59';
+        script.src='./js/fflate.js?v=60';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -5517,8 +5606,9 @@
       const input=prices.get(row.id);
       if(input&&!input.reportValidity())return;
       const price=input?.value?input.valueAsNumber:'';
-      const source=state.items.find(i=>i.id===row.fromItem&&productKey(i)===row.productKey);
-      const prev=source||(row.productKey?state.items.find(i=>productKey(i)===row.productKey):lastItem(row.name));
+      const source=state.items.find(i=>i.id===row.fromItem&&productKey(i)===row.productKey)||
+        (row.productKey&&state.items.find(i=>productKey(i)===row.productKey));
+      const prev=source||(!row.productKey&&lastItem(row.name));
       const category=(row.cat&&KB.resolveCategory(row.cat,row.name))||prev?.category||KB.classifyByName(row.name);
       const same=prev?.category===category?prev:null;
       const location=source?.location||state.settings.personal.lastPlaces?.[placeKey({name:row.name,category})] || same?.location || KB.categoryById(category).loc;
@@ -5527,6 +5617,7 @@
       if(source){
         for(const field of ['brand','barcode','photo','art','packSize','packKind','member','color','season','itemType','lowThreshold','restock','shelfAfterOpen'])
           if(source[field]!=null)item[field]=source[field];
+        if(source.containerId&&state.items.some(i=>i.id===source.containerId&&i.quantity>0))item.containerId=source.containerId;
         if(source.attributes?.model)item.attributes={model:source.attributes.model};
       }
       changes.push({store:'items',add:item},{store:'shopping',remove:row.id,expect:row});

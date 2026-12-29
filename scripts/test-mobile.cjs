@@ -263,11 +263,14 @@ async function test(){
  await buyPage.fill('#item-name','连续录入测试');
  await buyPage.selectOption('#item-cat','饮料');
  await buyPage.fill('#item-loc','客厅-自定义柜-第3层');
+ await buyPage.evaluate(()=>document.querySelector('#item-source').closest('details').open=true);
+ await buyPage.fill('#item-source','社区超市');
  await buyPage.click('#item-next');
  await buyPage.waitForFunction(()=>document.querySelector('#item-name').value==='');
  await buyPage.fill('#item-name','鸡蛋');
  assert.equal(await buyPage.inputValue('#item-cat'),'饮料');
  assert.equal(await buyPage.inputValue('#item-loc'),'客厅-自定义柜-第3层');
+ assert.equal(await buyPage.inputValue('#item-source'),'社区超市');
  await shoppingCtx.close();
  // Long collections retain their page size, search and scroll position.
  const longCtx=await browser.newContext({viewport:{width:390,height:740},serviceWorkers:'block'});
@@ -379,7 +382,7 @@ async function test(){
  await ar.click('#archive-hit');
  assert.equal(await ar.locator('.archive-row').count(),1);
  assert.match(await ar.innerText('.archive-row'),/历史 3 批/);
- assert(await ar.isDisabled('.archive-row button:first-of-type'));
+ assert(await ar.isDisabled('.archive-row > button.mini:has-text("已待购")'));
  assert.equal(await ar.evaluate(async()=>(await DB.getAllShopping()).length),1);
  await ar.click('.archive-row button:has-text("再次入库")');
  assert.equal(await ar.inputValue('#item-qty'),'1');
@@ -397,6 +400,29 @@ async function test(){
  await ar.click('.nav-btn[data-view=items]');
  await ar.click('[data-status=finished]');
  await ar.screenshot({path:path.join(root,'previews','repurchase.png')});
+ await ar.click('.archive-row .archive-product');
+ await ar.click('#distribution button:has-text("设为常购")');
+ await ar.waitForFunction(async()=> (await DB.getSetting('personal')).regularProducts?.length===1);
+ await ar.evaluate(()=>DB.putItem({id:'tea',name:'茶叶',category:'饮料',quantity:0,unit:'包'}));
+ await ar.reload();
+ await ar.click('.nav-btn[data-view=items]');
+ await ar.click('#items-list button.name');
+ assert.match(await ar.innerText('#distribution'),/采购与单价/);
+ await ar.click('#distribution form button');
+ await ar.click('[data-status=regular]');
+ assert.equal(await ar.locator('.archive-row').count(),1);
+ await ar.click('.archive-row button:has-text("再次入库")');
+ assert.equal(await ar.inputValue('#item-source'),'菜市场');
+ assert.equal(await ar.inputValue('#item-loc'),'冰箱-冷藏室-第3层');
+ await ar.reload();
+ await ar.click('.nav-btn[data-view=items]');
+ await ar.click('[data-status=finished]');
+ for(const input of await ar.locator('.archive-row input').all())await input.check();
+ await ar.click('.rebuy-toolbar button');
+ await ar.waitForSelector('#undo-delete:has-text("已加入待购 2 种")');
+ assert.equal(await ar.evaluate(async()=>(await DB.getAllShopping()).length),2);
+ await ar.click('#undo-delete');
+ await ar.waitForFunction(async()=>!(await DB.getAllShopping()).length);
  await archiveCtx.close();
 
  await snap('empty');

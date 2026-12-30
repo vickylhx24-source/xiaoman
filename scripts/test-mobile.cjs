@@ -362,7 +362,18 @@ async function test(){
    await DB.putItem({...item,id:'last',updatedAt:2});
    await DB.putItem({...item,id:'first',updatedAt:3,location:'厨房-操作台'});
  });
+ await ar.evaluate(async()=>{
+   const old={type:'stock',ts:Date.now()-8*86400000,date:'2025-01-01',itemId:'last',root:'last',from:'原位置',to:'新位置'};
+   await DB.putEvent({...old,id:'week-old',action:'移位'});
+   await DB.putEvent({...old,id:'week-price',action:'采购入库',purchase:{price:2.6},qty:1});
+   await DB.putEvent({...old,id:'week-new',ts:Date.now()-6*86400000,action:'移位'});
+ });
  await ar.reload();
+ await ar.waitForSelector('#home-plan button');
+ const logs=await ar.evaluate(()=>DB.getAllEvents());
+ assert(!logs.some(e=>e.id==='week-old'));
+ assert(logs.some(e=>e.id==='week-new'&&e.type==='stock'));
+ assert(logs.some(e=>e.id==='week-price'&&e.type==='purchase'&&!e.from&&e.qty===1));
  await ar.click('.nav-btn[data-view=items]');
  await ar.fill('#search-q','黄萝卜');
  const useBatch=async id=>{
@@ -408,6 +419,8 @@ async function test(){
  await ar.click('.nav-btn[data-view=items]');
  await ar.click('#items-list button.name');
  assert.match(await ar.innerText('#distribution'),/采购与单价/);
+ assert.equal(await ar.locator('#release-notes').count(),0);
+ await ar.screenshot({path:path.join(root,'previews','detail-v61.png')});
  await ar.click('#distribution form button');
  await ar.click('[data-status=regular]');
  assert.equal(await ar.locator('.archive-row').count(),1);

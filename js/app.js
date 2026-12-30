@@ -754,7 +754,7 @@
     const finished=[];
     for(const e of state.events.filter(e=>e.itemName===name && e.date)){
       if(e.finished) finished.push(e.date);
-      if(e.type==='stock'||(e.itemId && ledger.some(l=>l.itemId===e.itemId && l.date===e.date))) continue;
+      if(e.type==='stock'||e.type==='purchase'||(e.itemId && ledger.some(l=>l.itemId===e.itemId && l.date===e.date))) continue;
       if(root && e.itemId && !state.items.some(i=>i.id===e.itemId && (i.rootId||i.id)===root)) continue;
       log.push([e.date,e.type==='waste'?'丢弃':e.finished?'用完':'使用']);
     }
@@ -1666,10 +1666,11 @@
     if(it.photo&&!it.art){
       const img=new Image();img.alt='';img.className='thumb';lazyPhoto(img,it.photo);hero.replaceChildren(img);
     }
-    line(hero,[it.brand,it.category,it.attributes?.model,it.color,it.season,it.packSize?'每'+it.packKind+it.packSize+it.unit:'',it.location||'未定位'].filter(Boolean).join(' · '));
+    line(hero,[it.quantity<=0?'已用完':'',it.brand,it.category,it.attributes?.model,it.color,it.season,it.packSize?'每'+it.packKind+it.packSize+it.unit:'',it.location||'未定位'].filter(Boolean).join(' · '));
     box.append(hero);
     line(box,'未过期库存 · '+([...totals].map(([u,n])=>Number(n.toPrecision(14))+u).join('、')||'0'));
     const tools=document.createElement('section');
+    tools.className='product-actions';
     box.append(tools);
     action(tools,favorite(it)?'取消收藏':'☆ 收藏',async()=>{
       const personal=state.settings.personal,keys=new Set(personal.favorites||[]);
@@ -1697,16 +1698,22 @@
         toast(regular?'已取消常购':'已加入物品页「常购」');
       }catch{toast('常购保存失败');}
     });
-    for(const row of rows.filter(r=>r.quantity>0)){
+    const active=rows.filter(r=>r.quantity>0).sort((a,b)=>Number(b.id===id)-Number(a.id===id));
+    const others=document.createElement('details');
+    others.className='batch-fold';
+    others.innerHTML='<summary>其他批次 · '+active.filter(r=>r.id!==id).length+'</summary>';
+    for(const row of active){
       const section=document.createElement('section'),s=statusOf(row);
-      line(section,[row.id===id?'当前批次':'',row.quantity+row.unit,row.location||'未定位',row.member,
-        s.opened?'已开封':'',s.eff?s.eff+(s.expired?' 已过期':' 到期'):''].filter(Boolean).join(' · '));
+      section.className='batch-brief';
+      const type=KB.typeOf(row);
+      const info=[row.id!==id?row.location||'未定位':'',active.length>1||s.expired?row.quantity+row.unit:'',
+        row.member==='我'?'':row.member,s.opened?'已开封':'',s.eff?s.eff+(s.expired?' 已过期':' 到期'):'',
+        row.price!==''&&row.price!=null?'¥'+row.price+'/'+row.unit:''].filter(Boolean);
+      if(info.length)line(section,info.join(' · '));
       if(row.note)line(section,'备注 · '+row.note);
       assetDetail(row,section,line,action);
-      line(section,[row.brand,row.purchaseDate||(row.createdAt&&localDate(new Date(row.createdAt))),row.purchaseSource,
-        row.price!=='' && row.price!=null?'¥'+row.price+'/'+row.unit:''].filter(Boolean).join(' · '));
-      const type=KB.typeOf(row);
-      line(section,[type,...Object.entries(row.attributes||{}).filter(([k,v])=>attributeLabels[k]&&v).map(([k,v])=>attributeLabels[k]+' '+v)].join(' · '));
+      const attrs=Object.entries(row.attributes||{}).filter(([k,v])=>attributeLabels[k]&&v).map(([k,v])=>attributeLabels[k]+' '+v);
+      if(type!=='消耗品'||attrs.length)line(section,[type,...attrs].join(' · '));
       if(type==='收纳容器'){
         const contents=childrenOf(row.id);
         line(section,'容器内 · '+contents.length+' 批');
@@ -1726,19 +1733,21 @@
       action(section,'编辑',()=>openItemSheet(row.id));
       if(row.location) action(section,'定位',()=>locateStock(row));
       action(section,'移动',()=>openMove(row.id));
-      box.append(section);
+      (row.id===id?box:others).append(section);
     }
+    if(others.childElementCount>1)box.append(others);
     const roots=new Set(rows.map(i=>i.rootId||i.id));
     const events=state.events.filter(e=>e.type==='stock' && (roots.has(e.root) ||
       (!e.root && rows.some(row=>row.id===e.itemId)))).sort((a,b)=>b.ts-a.ts);
     const purchases=[...new Map(rows.map(r=>[r.rootId||r.id,r])).values()].sort((a,b)=>
       (b.purchaseDate||'').localeCompare(a.purchaseDate||'')||b.createdAt-a.createdAt);
     const prices=purchases.filter(r=>r.price!==''&&r.price!=null&&Number.isFinite(Number(r.price)));
-    if(prices.length>1)line(box,'最近单价 ¥'+prices[0].price+' · 最低 ¥'+prices.reduce((min,r)=>Math.min(min,Number(r.price)),Infinity)+' / '+it.unit);
+    if(prices.some(r=>Number(r.price)!==Number(prices[0].price)))line(box,'最近单价 ¥'+prices[0].price+' · 最低 ¥'+prices.reduce((min,r)=>Math.min(min,Number(r.price)),Infinity)+' / '+it.unit);
     for(const [title,list] of [['采购与单价',purchases],['移动记录',events.filter(e=>e.routeTo||e.from&&e.to&&e.from!==e.to||e.action==='拆分移位'&&e.to&&!e.from)],['库存变动与消耗',events]]){
+      if(!list.length)continue;
       const group=document.createElement('details');
-      group.className='xm-panel';
-      group.innerHTML='<summary>'+title+' · '+list.length+'</summary>';
+      group.className='xm-panel product-log';
+      group.innerHTML='<summary>'+title+' · '+list.length+(list===purchases?'':' · 近7天')+'</summary>';
       group.ontoggle=()=>{
         if(!group.open || group.childElementCount>1) return;
         for(const e of list) line(group,list===purchases?[e.purchaseDate||(e.createdAt&&localDate(new Date(e.createdAt))),
@@ -3957,7 +3966,7 @@
       if(!roots.has(key)||row.updatedAt>roots.get(key).updatedAt)roots.set(key,row);
     }
     for(const e of events){
-      if(e.type!=='stock')continue;
+      if(e.type!=='stock'&&e.type!=='purchase')continue;
       const key=e.root||e.itemId;
       if(['入库','采购入库'].includes(e.action)&&e.itemId===key&&!first.has(key))first.set(key,e);
       if(e.purchase&&(!latest.has(key)||e.ts>=latest.get(key).ts))latest.set(key,e);
@@ -4132,7 +4141,7 @@
       if(window.fflate)return;
       return loading||=new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='./js/fflate.js?v=60';
+        script.src='./js/fflate.js?v=61';
         script.onload=()=>resolve();
         script.onerror=()=>{loading=null;reject(Error('请联网更新后重试'));};
         document.head.append(script);
@@ -5306,6 +5315,12 @@
       backupTimer=setTimeout(autoSave,1800);
     };
     document.addEventListener('visibilitychange',()=>{if(document.hidden && backupTimer) autoSave();});
+    setInterval(async()=>{
+      if(state.events.some(e=>e.type==='stock'&&e.ts<Date.now()-7*86400000)){
+        state.events=await DB.getAllEvents();
+        renderHistory();
+      }
+    },3600000);
     DB.snapshots().then(rows=>{if(!rows.some(m=>m.key===todayStr())) autoSave();}).catch(()=>{});
     $('pack-panel').oninput=e=>{
       if(e.target.id==='pack-size' && !e.target.value){

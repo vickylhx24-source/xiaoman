@@ -176,7 +176,27 @@ window.DB = (function () {
 
   // ---- events (浪费/消耗记录，用于统计) ----
   function putEvent(ev) { return commit([{store:'events',put:ev}],false); }
-  function getAllEvents() { return load(S.events); }
+  async function getAllEvents(retry=true) {
+    const rows=await load(S.events),cutoff=Date.now()-7*86400000;
+    const changes=[],kept=[];
+    for(const e of rows){
+      if(e.type!=='stock'||!((e.ts??Date.parse(e.date))<cutoff)){kept.push(e);continue;}
+      // Preserve purchasing data independently of the movement log.
+      const initial=e.itemId===(e.root||e.itemId)&&['入库','采购入库'].includes(e.action);
+      if(initial||e.purchase){
+        const {id,itemId,root,itemName,category,date,ts,purchase}=e;
+        const put={id,type:'purchase',itemId,root,itemName,category,date,ts,purchase};
+        if(initial)Object.assign(put,{action:e.action,qty:e.qty,unit:e.unit});
+        changes.push({store:'events',put,expect:e});
+        kept.push(put);
+      }else changes.push({store:'events',remove:e.id,expect:e});
+    }
+    if(changes.length){
+      try{await commit(changes,false);}
+      catch(err){if(retry)return getAllEvents(false);throw err;}
+    }
+    return kept;
+  }
   function clearEvents() { return store(S.events, 'readwrite').then(s => done(s.clear())); }
 
   // ---- recipes（菜谱收藏：图片以 base64 存于 IndexedDB，本机离线可用）----

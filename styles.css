@@ -857,3 +857,17 @@ button.dish-location,.other-stock summary{cursor:pointer}
 @container(max-width:313px){.stock-links>details>summary{font-size:12px}.stock-links>details>summary svg{display:none}}
 .filters select,.collection-filters select,#batch-tools select,#batch-tools input{min-height:38px;border-radius:10px;min-width:0}
 #batch-tools input,#batch-tools select{width:100%;margin:4px 0;padding:8px}
+
+#distribution:has(.product-hero){padding:12px 16px 14px}
+#distribution:has(.product-hero) h3{margin:0;line-height:40px}
+#distribution .product-hero{clear:both;font-size:14px}
+#distribution .product-hero .thumb{width:44px;height:44px}
+#distribution .product-hero p,#distribution .product-hero~p{margin:5px 0;font-size:14px}
+#distribution .product-actions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0;background:transparent;gap:3px;margin:6px 0}
+#distribution :is(.product-actions,.batch-brief) .link-btn{padding:0;margin:0;min-height:40px;color:var(--primary);text-align:center;font-size:13px}
+#distribution .product-actions .link-btn{background:var(--soft);border-radius:8px;font-size:clamp(11px,3.2vw,13px)}
+#distribution .batch-brief{margin:5px 0;padding:6px 10px 0;line-height:1.45}
+#distribution .batch-brief>.link-btn{min-width:24%}
+#distribution .product-log,#distribution .batch-fold{margin:0;padding:0;background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+#distribution :is(.product-log,.batch-fold)>summary{padding:10px 2px;font-size:14px}
+@media(max-width:360px){#distribution .product-actions{grid-template-columns:repeat(3,1fr)}}
